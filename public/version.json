@@ -1,8 +1,7 @@
 {
-  "version": "2.12.0",
+  "version": "2.12.1",
   "notes": [
-    "Sistem splash screen 1 lapis native static PNG iOS bergaya Android WebAPK tanpa HTML overlay ganda",
-    "11 resolusi splash screen portrait iPhone otomatis masuk cache offline Service Worker",
-    "Transisi masuk CSS smooth fade-in 380ms bebas kedip dengan pengaman Safari iOS bfcache"
+    "Merender modal editor foto dan seluruh modal/overlay via portal ke document.body agar selalu berada di lapisan paling depan di atas header, tab bar, dan panel scroll-snap",
+    "Menambahkan safe-area inset atas/bawah/kiri/kanan serta isolasi gestur sentuh pada seluruh modal agar tombol aksi dan kontrol edit foto bebas terpotong"
   ]
 }

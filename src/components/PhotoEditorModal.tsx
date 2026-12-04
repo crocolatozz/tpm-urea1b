@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Cropper, { type Area, type Point } from 'react-easy-crop';
 import 'react-easy-crop/react-easy-crop.css';
 import {
@@ -55,7 +56,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
 
   useModalScrollLock(isOpen && slot !== null);
 
-  if (!isOpen || !slot) return null;
+  if (!isOpen || !slot || typeof document === 'undefined') return null;
 
   const handleRotate90 = () => {
     setRotation((prev) => (prev + 90) % 360);
@@ -97,16 +98,19 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
     }
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="photo-editor-title"
-      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/88 p-3.5 backdrop-blur-[4px]"
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/88 pt-[calc(14px+env(safe-area-inset-top))] pr-[calc(14px+env(safe-area-inset-right))] pb-[calc(14px+env(safe-area-inset-bottom))] pl-[calc(14px+env(safe-area-inset-left))] backdrop-blur-[4px]"
     >
-      <div className="modal-pop flex max-h-[92dvh] w-full max-w-[440px] flex-col gap-3.5 overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-4 text-white shadow-[0_12px_36px_rgba(2,6,23,0.85)]">
+      <div className="modal-pop flex max-h-full w-full max-w-[440px] touch-pan-y flex-col gap-3.5 overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-4 text-white shadow-[0_12px_36px_rgba(2,6,23,0.85)]">
         {/* Header Atas */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <h3 id="photo-editor-title" className="truncate text-[15px] font-bold text-white sm:text-base">
             Atur Foto ({slotLabel})
           </h3>
@@ -120,7 +124,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
         </div>
 
         {/* Kanvas Tengah react-easy-crop */}
-        <div className="relative h-[290px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:h-[330px]">
+        <div className="relative h-[min(290px,42dvh)] w-full shrink-0 touch-none overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:h-[min(330px,48dvh)]">
           <Cropper
             image={slot.sourceUrl || slot.previewUrl}
             crop={crop}
@@ -137,7 +141,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
         </div>
 
         {/* Kontrol Bawah */}
-        <div className="flex flex-col gap-3">
+        <div className="flex shrink-0 flex-col gap-3">
           <div className="flex items-center gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2">
               <span className="shrink-0 text-xs font-semibold text-slate-300">Zoom</span>
@@ -149,7 +153,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
                 step={0.05}
                 value={zoom}
                 onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="h-1.5 w-full min-w-0 cursor-pointer accent-sky-400"
+                className="h-1.5 w-full min-w-0 touch-pan-x cursor-pointer accent-sky-400"
               />
               <span className="w-8 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-sky-300">
                 {zoom.toFixed(1)}x
@@ -199,6 +203,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

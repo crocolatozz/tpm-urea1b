@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   APP_VERSION,
   buildExtremeDummyTag,
@@ -1138,29 +1139,32 @@ export const App: React.FC = () => {
       />
       <OfflineBanner />
 
-      {toast && (
-        <div
-          role={toast.kind === 'warning' || toast.kind === 'error' ? 'alert' : 'status'}
-          className={`modal-pop fixed bottom-6 left-1/2 z-[10050] flex w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 items-center gap-3 rounded-xl border px-4 py-3 text-left text-[13px] font-semibold leading-snug shadow-[0_8px_24px_rgba(2,6,23,0.75)] backdrop-blur-md ${
-            toast.kind === 'success'
-              ? 'border-emerald-400/50 bg-emerald-950/95 text-emerald-200'
-              : toast.kind === 'error'
-                ? 'border-rose-400/50 bg-rose-950/95 text-rose-200'
-                : 'border-amber-400/50 bg-amber-950/95 text-amber-200'
-          }`}
-        >
-          {toast.kind === 'loading' ? (
-            <IconLoader className="h-[22px] w-[22px] shrink-0 text-amber-400" />
-          ) : toast.kind === 'success' ? (
-            <IconCheck className="h-[22px] w-[22px] shrink-0 text-emerald-400" />
-          ) : toast.kind === 'error' ? (
-            <IconXCircle className="h-[22px] w-[22px] shrink-0 text-rose-400" />
-          ) : (
-            <IconAlertTriangle className="h-[22px] w-[22px] shrink-0 text-amber-400" />
-          )}
-          <span>{toast.message}</span>
-        </div>
-      )}
+      {toast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role={toast.kind === 'warning' || toast.kind === 'error' ? 'alert' : 'status'}
+            className={`modal-pop fixed bottom-[calc(24px+env(safe-area-inset-bottom))] left-1/2 z-[10050] flex w-[calc(100%-2rem)] max-w-[420px] -translate-x-1/2 items-center gap-3 rounded-xl border px-4 py-3 text-left text-[13px] font-semibold leading-snug shadow-[0_8px_24px_rgba(2,6,23,0.75)] backdrop-blur-md ${
+              toast.kind === 'success'
+                ? 'border-emerald-400/50 bg-emerald-950/95 text-emerald-200'
+                : toast.kind === 'error'
+                  ? 'border-rose-400/50 bg-rose-950/95 text-rose-200'
+                  : 'border-amber-400/50 bg-amber-950/95 text-amber-200'
+            }`}
+          >
+            {toast.kind === 'loading' ? (
+              <IconLoader className="h-[22px] w-[22px] shrink-0 text-amber-400" />
+            ) : toast.kind === 'success' ? (
+              <IconCheck className="h-[22px] w-[22px] shrink-0 text-emerald-400" />
+            ) : toast.kind === 'error' ? (
+              <IconXCircle className="h-[22px] w-[22px] shrink-0 text-rose-400" />
+            ) : (
+              <IconAlertTriangle className="h-[22px] w-[22px] shrink-0 text-amber-400" />
+            )}
+            <span>{toast.message}</span>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

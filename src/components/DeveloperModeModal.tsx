@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { useModalScrollLock } from '../hooks/useModalScrollLock';
 import {
   IconAlertTriangle,
@@ -29,19 +30,22 @@ export const DeveloperModeModal: React.FC<DeveloperModeModalProps> = ({
 }) => {
   useModalScrollLock(isOpen);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="dev-mode-title"
-      className="fixed inset-0 z-[10000] flex touch-none items-center justify-center overscroll-contain bg-slate-950/85 p-4 backdrop-blur-[4px]"
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[10000] flex touch-none items-center justify-center overscroll-contain bg-slate-950/85 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-pop w-full max-w-[420px] overscroll-contain rounded-2xl border border-amber-500/40 bg-slate-900 p-5 text-white shadow-[0_12px_36px_rgba(2,6,23,0.85)]">
+      <div className="modal-pop max-h-full w-full max-w-[420px] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-amber-500/40 bg-slate-900 p-5 text-white shadow-[0_12px_36px_rgba(2,6,23,0.85)]">
         <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
           <h3
             id="dev-mode-title"
@@ -135,6 +139,7 @@ export const DeveloperModeModal: React.FC<DeveloperModeModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

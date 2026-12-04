@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { APP_VERSION } from '../data/tpmData';
 import { useModalScrollLock } from '../hooks/useModalScrollLock';
 import {
@@ -47,16 +48,22 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen, currentStep]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 p-4 backdrop-blur-[4px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Panduan Aplikasi"
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-pop flex max-h-[90dvh] w-full max-w-[440px] flex-col overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
+      <div className="modal-pop flex max-h-[min(90dvh,100%)] w-full max-w-[440px] touch-pan-y flex-col overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
         <div className="mb-3.5 flex shrink-0 items-center justify-between border-b border-slate-800 pb-2.5">
           <h3 className="flex items-center gap-2 text-[17px] font-bold text-white">
             <IconBookOpen className="h-5 w-5 text-sky-400" />
@@ -123,7 +130,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
 
         <div
           ref={contentRef}
-          className="h-[275px] overflow-y-auto overscroll-contain pr-0.5 text-[14px] leading-[1.55] text-slate-200"
+          className="h-[275px] touch-pan-y overflow-y-auto overscroll-contain pr-0.5 text-[14px] leading-[1.55] text-slate-200"
         >
           {currentStep === 1 && (
             <div>
@@ -311,6 +318,7 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

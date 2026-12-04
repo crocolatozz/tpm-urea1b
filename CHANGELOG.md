@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** dicatat di file ini mengikuti standar [Semantic Versioning](https://semver.org/).
 
+## [2.12.1] - 2026-12-04
+
+### Diperbaiki
+- **Lapisan Teratas (*Portal Stacking*) Modal Editor Foto & Seluruh Modal Lintas Menu (`PhotoEditorModal.tsx`, `ConfirmModal.tsx`, `GuideModal.tsx`, `ChangelogModal.tsx`, `IosInstallModal.tsx`, `ForceUpdateModal.tsx`, `DeveloperModeModal.tsx`, `DashboardView.tsx`, `KolaseView.tsx`, `OfflineBanner.tsx`, `App.tsx`):** Memindahkan render seluruh modal, *dialog* konfirmasi, *floating drag ghost*, *offline banner*, dan *toast* notifikasi keluar dari *stacking context* header, tab bar, dan panel *scroll-snap* menggunakan `createPortal(..., document.body)` dengan lapisan `z-[9990]`–`z-[10050]`.
+- **Perlindungan *Safe-Area* & Isolasi Gestur Sentuh Modal (`PhotoEditorModal.tsx` & seluruh komponen modal):** Menambahkan *padding* `env(safe-area-inset-*)`, batas tinggi viewport aman, isolasi propagasi sentuhan (`stopPropagation`) ke *scroll-snap* di bawahnya, serta `touch-pan-x`/`touch-pan-y` agar *zoom*, rotasi, *pan* foto, dan tombol Batal/Simpan berjalan mulus tanpa tertutup *notch*/bar navigasi.
+
+### Diubah
+- **Sinkronisasi Versi Patch `2.12.1` (`package.json`, `tpmData.ts`, `version.json`, `vite.config.js`, `useAppUpdater.ts`):** Menyelaraskan nomor versi aplikasi, badge footer, metadata `version.json`, serta `cacheId` Service Worker ke `v2.12.1`.
+
 ## [2.12.0] - 2026-11-20
 
 ### Ditambahkan

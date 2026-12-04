@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   SHIFT_TIME_RANGES,
   formatDateIndo,
@@ -568,17 +569,22 @@ const DashboardViewBase: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Pop-up Info Sistem Rotasi Siklus 15 Hari */}
-      {cycleInfoOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="cycle-info-title"
-          className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 p-4 backdrop-blur-[4px]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCycleInfoOpen(false);
-          }}
-        >
-          <div className="modal-pop w-full max-w-[390px] overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
+      {cycleInfoOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cycle-info-title"
+            onTouchStart={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setCycleInfoOpen(false);
+            }}
+          >
+            <div className="modal-pop max-h-full w-full max-w-[390px] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
             <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2.5">
               <h3
                 id="cycle-info-title"
@@ -623,22 +629,28 @@ const DashboardViewBase: React.FC<DashboardViewProps> = ({
             >
               Mengerti
             </button>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Pop-up Status Sinkronisasi & Reset Dilaporkan */}
-      {statusTarget && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="status-sync-title"
-          className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 p-4 backdrop-blur-[4px]"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isUndoing) setStatusTarget(null);
-          }}
-        >
-          <div className="modal-pop w-full max-w-[390px] overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
+      {statusTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="status-sync-title"
+            onTouchStart={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !isUndoing) setStatusTarget(null);
+            }}
+          >
+            <div className="modal-pop max-h-full w-full max-w-[390px] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
             <h3
               id="status-sync-title"
               className="mb-2 flex items-center gap-2 text-base font-bold text-white"
@@ -694,9 +706,10 @@ const DashboardViewBase: React.FC<DashboardViewProps> = ({
                 )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 };

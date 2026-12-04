@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   formatDateIndo,
   getAreaForDateAndShift,
@@ -1883,14 +1884,19 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
       </ConfirmModal>
 
       {/* Modal Konfirmasi Pasca-Kirim WA (Terkunci / No Backdrop Dismiss) */}
-      {postSendModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="post-send-title"
-          className="fixed inset-0 z-[10000] flex touch-none items-center justify-center overscroll-contain bg-slate-950/84 p-4 backdrop-blur-[4px]"
-        >
-          <div className="modal-pop w-full max-w-[390px] overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_12px_34px_rgba(2,6,23,0.8)]">
+      {postSendModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="post-send-title"
+            onTouchStart={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[10000] flex touch-none items-center justify-center overscroll-contain bg-slate-950/84 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
+          >
+            <div className="modal-pop max-h-full w-full max-w-[390px] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_12px_34px_rgba(2,6,23,0.8)]">
             <h3
               id="post-send-title"
               className="mb-2 flex items-center gap-2 text-base font-bold text-emerald-400"
@@ -1936,35 +1942,39 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
                 Ya, Update
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {/* Pratinjau Kartu Melayang saat Drag-and-Drop Slot Foto */}
-      {activeDrag && (
-        <div
-          ref={ghostCardRef}
-          aria-hidden="true"
-          style={{
-            width: `${activeDrag.width}px`,
-            height: `${activeDrag.height}px`,
-            transform: `translate3d(${activeDrag.initialX - activeDrag.width / 2}px, ${activeDrag.initialY - activeDrag.height / 2}px, 0) scale(1.06)`,
-          }}
-          className="pointer-events-none fixed top-0 left-0 z-[9990] overflow-hidden rounded-[8px] bg-slate-900 shadow-[0_18px_38px_rgba(2,6,23,0.88)] ring-2 ring-cyan-400"
-        >
-          {activeDrag.previewUrl ? (
-            <img
-              src={activeDrag.previewUrl}
-              alt={activeDrag.label}
-              draggable={false}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center bg-slate-800 text-xs font-bold text-white">
-              {activeDrag.label}
             </div>
-          )}
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
+      {/* Pratinjau Kartu Melayang saat Drag-and-Drop Slot Foto */}
+      {activeDrag &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={ghostCardRef}
+            aria-hidden="true"
+            style={{
+              width: `${activeDrag.width}px`,
+              height: `${activeDrag.height}px`,
+              transform: `translate3d(${activeDrag.initialX - activeDrag.width / 2}px, ${activeDrag.initialY - activeDrag.height / 2}px, 0) scale(1.06)`,
+            }}
+            className="pointer-events-none fixed top-0 left-0 z-[9990] overflow-hidden rounded-[8px] bg-slate-900 shadow-[0_18px_38px_rgba(2,6,23,0.88)] ring-2 ring-cyan-400"
+          >
+            {activeDrag.previewUrl ? (
+              <img
+                src={activeDrag.previewUrl}
+                alt={activeDrag.label}
+                draggable={false}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center bg-slate-800 text-xs font-bold text-white">
+                {activeDrag.label}
+              </div>
+            )}
+          </div>,
+          document.body
+        )}
     </>
   );
 };

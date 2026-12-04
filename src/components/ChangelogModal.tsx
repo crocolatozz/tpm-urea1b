@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import changelogRaw from '../../CHANGELOG.md?raw';
 import { APP_VERSION } from '../data/tpmData';
 import { useModalScrollLock } from '../hooks/useModalScrollLock';
@@ -114,16 +115,22 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
 
   useModalScrollLock(isOpen);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 p-4 backdrop-blur-[4px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Riwayat Pembaruan"
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-pop flex max-h-[88dvh] w-full max-w-[460px] flex-col overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
+      <div className="modal-pop flex max-h-[min(88dvh,100%)] w-full max-w-[460px] touch-pan-y flex-col overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
         <div className="mb-3.5 flex shrink-0 items-center justify-between border-b border-slate-800 pb-2.5">
           <div>
             <h3 className="flex items-center gap-2 text-[17px] font-bold text-white">
@@ -148,7 +155,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto pr-1 text-left">
+        <div className="flex-1 touch-pan-y space-y-2.5 overflow-y-auto overscroll-contain pr-1 text-left">
           {releases.map((rel, idx) => {
             const isExpanded = Boolean(expandedMap[rel.versionLine]);
             const isLatest = idx === 0;
@@ -214,6 +221,7 @@ export const ChangelogModal: React.FC<ChangelogModalProps> = ({
           Tutup
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

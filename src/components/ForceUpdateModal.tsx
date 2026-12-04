@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { APP_VERSION } from '../data/tpmData';
 import {
   normalizeReleaseNotes,
@@ -25,16 +26,26 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
 }) => {
   useModalScrollLock(modalState.mode !== 'closed');
 
-  if (modalState.mode === 'closed') return null;
+  if (modalState.mode === 'closed' || typeof document === 'undefined') return null;
 
   const isBusy = updatePhase !== 'idle';
   const notesList = Array.isArray(modalState.releaseNotes)
     ? modalState.releaseNotes
     : normalizeReleaseNotes(modalState.releaseNotes);
 
-  return (
-    <div className="fixed inset-0 z-[9999] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 p-4 backdrop-blur-[4px]">
-      <div className="modal-pop max-h-[90dvh] w-full max-w-[440px] overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pembaruan Aplikasi Tersedia"
+      onTouchStart={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className={`fixed inset-0 z-[10000] flex touch-none items-center justify-center overscroll-contain bg-slate-950/82 pt-[calc(16px+env(safe-area-inset-top))] pr-[calc(16px+env(safe-area-inset-right))] pb-[calc(16px+env(safe-area-inset-bottom))] pl-[calc(16px+env(safe-area-inset-left))] backdrop-blur-[4px] transition-opacity duration-200 ${
+        updatePhase === 'reloading' ? 'pointer-events-none opacity-0' : 'opacity-100'
+      }`}
+    >
+      <div className="modal-pop max-h-[min(90dvh,100%)] w-full max-w-[440px] touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/80 bg-slate-900 p-5 text-white shadow-[0_10px_30px_rgba(2,6,23,0.75)]">
         <div className="mb-3.5 flex items-center justify-between border-b border-slate-800 pb-2.5">
           <h3 className="flex items-center gap-2 text-[17px] font-bold text-white">
             <IconRocket className="h-5 w-5 text-sky-400" /> Pembaruan Aplikasi Tersedia
@@ -62,7 +73,7 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
             </div>
           </div>
 
-          <div className="mb-3.5 max-h-40 overflow-y-auto rounded-xl border border-slate-700/70 bg-slate-800/60 px-3.5 py-2.5 text-left">
+          <div className="mb-3.5 max-h-40 touch-pan-y overflow-y-auto overscroll-contain rounded-xl border border-slate-700/70 bg-slate-800/60 px-3.5 py-2.5 text-left">
             <ul className="flex list-disc flex-col gap-1.5 pl-4 text-[13px] leading-[1.5] text-slate-200">
               {notesList.map((note, idx) => (
                 <li key={idx}>{note}</li>
@@ -115,6 +126,7 @@ export const ForceUpdateModal: React.FC<ForceUpdateModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

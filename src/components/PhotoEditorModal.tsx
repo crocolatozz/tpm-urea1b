@@ -15,6 +15,7 @@ interface PhotoEditorModalProps {
   isOpen: boolean;
   slotLabel: string;
   slot: LoadedPhotoSlot | null;
+  isReplacing?: boolean;
   onSave: (updatedSlot: LoadedPhotoSlot) => void;
   onReplacePhoto: () => void;
   onCancel: () => void;
@@ -25,6 +26,7 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
   isOpen,
   slotLabel,
   slot,
+  isReplacing = false,
   onSave,
   onReplacePhoto,
   onCancel,
@@ -58,25 +60,33 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
 
   if (!isOpen || !slot || typeof document === 'undefined') return null;
 
+  const isBusy = isSaving || isReplacing;
+  const cropImageUrl = slot.sourceUrl || slot.previewUrl;
+
   const handleRotate90 = () => {
+    if (isBusy) return;
     setRotation((prev) => (prev + 90) % 360);
   };
 
   const handleReset = () => {
+    if (isBusy) return;
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setRotation(0);
   };
 
   const handleSave = async () => {
-    if (isSaving) return;
+    if (isBusy) return;
     setIsSaving(true);
     try {
+      const rotW = rotation % 180 === 0 ? slot.sourceCanvas.width : slot.sourceCanvas.height;
+      const rotH = rotation % 180 === 0 ? slot.sourceCanvas.height : slot.sourceCanvas.width;
+      const sideLen = Math.min(rotW, rotH);
       const fallbackPixels: CropAreaPixels = {
-        x: 0,
-        y: 0,
-        width: rotation % 180 === 0 ? slot.sourceCanvas.width : slot.sourceCanvas.height,
-        height: rotation % 180 === 0 ? slot.sourceCanvas.height : slot.sourceCanvas.width,
+        x: Math.max(0, Math.round((rotW - sideLen) / 2)),
+        y: Math.max(0, Math.round((rotH - sideLen) / 2)),
+        width: sideLen,
+        height: sideLen,
       };
       const targetPixels = croppedAreaPixels || fallbackPixels;
       const edited = await renderEditedSlot(slot, targetPixels, rotation, {
@@ -116,8 +126,12 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
           </h3>
           <button
             type="button"
-            onClick={onReplacePhoto}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25 active:scale-95"
+            disabled={isBusy}
+            onClick={(e) => {
+              e.stopPropagation();
+              onReplacePhoto();
+            }}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <IconImageSwap className="h-4 w-4" /> Ganti Foto
           </button>
@@ -126,7 +140,8 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
         {/* Kanvas Tengah react-easy-crop */}
         <div className="relative h-[min(290px,42dvh)] w-full shrink-0 touch-none overflow-hidden rounded-xl border border-slate-800 bg-slate-950 sm:h-[min(330px,48dvh)]">
           <Cropper
-            image={slot.sourceUrl || slot.previewUrl}
+            key={cropImageUrl}
+            image={cropImageUrl}
             crop={crop}
             zoom={zoom}
             rotation={rotation}
@@ -138,6 +153,12 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
             onZoomChange={setZoom}
             onCropComplete={handleCropComplete}
           />
+          {isReplacing && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-slate-950/75 backdrop-blur-[2px]">
+              <span className="spinner h-6 w-6 border-sky-400/30! border-t-sky-400!" />
+              <span className="text-xs font-semibold text-sky-200">Memuat foto baru...</span>
+            </div>
+          )}
         </div>
 
         {/* Kontrol Bawah */}
@@ -148,12 +169,13 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
               <input
                 type="range"
                 aria-label="Zoom foto"
+                disabled={isBusy}
                 min={1}
                 max={3}
                 step={0.05}
                 value={zoom}
                 onChange={(e) => setZoom(parseFloat(e.target.value))}
-                className="h-1.5 w-full min-w-0 touch-pan-x cursor-pointer accent-sky-400"
+                className="h-1.5 w-full min-w-0 touch-pan-x cursor-pointer accent-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
               />
               <span className="w-8 shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-sky-300">
                 {zoom.toFixed(1)}x
@@ -162,16 +184,18 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={handleRotate90}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[13px] font-bold text-white transition hover:bg-slate-700 active:scale-95"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-[13px] font-bold text-white transition hover:bg-slate-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <IconRotateCw className="h-4 w-4 text-sky-400" /> 90°
             </button>
 
             <button
               type="button"
+              disabled={isBusy}
               onClick={handleReset}
-              className="shrink-0 cursor-pointer rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-2 text-[13px] font-semibold text-rose-300 transition hover:bg-rose-500/25 active:scale-95"
+              className="shrink-0 cursor-pointer rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 py-2 text-[13px] font-semibold text-rose-300 transition hover:bg-rose-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Reset
             </button>
@@ -181,16 +205,22 @@ export const PhotoEditorModal: React.FC<PhotoEditorModalProps> = ({
             <button
               type="button"
               disabled={isSaving}
-              onClick={onCancel}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCancel();
+              }}
               className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center rounded-lg border border-slate-600 bg-slate-800 px-4 py-2.5 text-[14px] font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-[0.98] disabled:opacity-50"
             >
               Batal
             </button>
             <button
               type="button"
-              disabled={isSaving}
-              onClick={() => void handleSave()}
-              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border-0 bg-sky-600 px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-sky-500 active:scale-[0.98] disabled:opacity-60"
+              disabled={isBusy}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleSave();
+              }}
+              className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border-0 bg-sky-600 px-4 py-2.5 text-[14px] font-bold text-white transition hover:bg-sky-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSaving ? (
                 <>

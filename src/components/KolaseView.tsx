@@ -186,6 +186,8 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     side: 'before' | 'after';
     index: number;
   } | null>(null);
+  const [editingDraftSlot, setEditingDraftSlot] = useState<LoadedPhotoSlot | null>(null);
+  const [isReplacingInEditor, setIsReplacingInEditor] = useState(false);
   const [postSendModal, setPostSendModal] = useState<PostSendModalState | null>(null);
   const [fontReadyTick, setFontReadyTick] = useState(0);
 
@@ -200,7 +202,15 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     side: 'before' | 'after';
     index: number;
     mode: 'multi' | 'single';
+    editorSessionId?: number;
   } | null>(null);
+  const editingTargetRef = useRef<{
+    side: 'before' | 'after';
+    index: number;
+  } | null>(null);
+  editingTargetRef.current = editingTarget;
+  const editingDraftSlotRef = useRef<LoadedPhotoSlot | null>(null);
+  const editorSessionIdRef = useRef(0);
   const fileQueueRunIdRef = useRef(0);
   const isMountedRef = useRef(true);
   const prevDevModeRef = useRef(devModeActive);
@@ -294,11 +304,19 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
   useEffect(() => {
     if (prevDevModeRef.current && !devModeActive) {
       fileQueueRunIdRef.current += 1;
+      editorSessionIdRef.current += 1;
       cancelSlotDrag();
       setLoadingSlotKeys(new Set());
       setIsPickingFile(false);
+      setIsReplacingInEditor(false);
       setIsDataLocked(true);
       setShiftMenuOpen(false);
+      if (editingDraftSlotRef.current) {
+        freeSingleSlot(editingDraftSlotRef.current);
+        editingDraftSlotRef.current = null;
+      }
+      setEditingDraftSlot(null);
+      editingTargetRef.current = null;
       setEditingTarget(null);
       setPostSendModal(null);
       setActiveConfirm(null);
@@ -321,6 +339,11 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     return () => {
       isMountedRef.current = false;
       fileQueueRunIdRef.current += 1;
+      editorSessionIdRef.current += 1;
+      if (editingDraftSlotRef.current) {
+        freeSingleSlot(editingDraftSlotRef.current);
+        editingDraftSlotRef.current = null;
+      }
       cancelSlotDrag();
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
       if (suppressClickTimerRef.current !== null) {
@@ -436,13 +459,14 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
   const triggerSlotPicker = (
     side: 'before' | 'after',
     index: number,
-    mode: 'multi' | 'single'
+    mode: 'multi' | 'single',
+    editorSessionId?: number
   ) => {
     if (isPickingFile || !slotPickerRef.current) return;
     const allowMulti = mode === 'multi';
     setIsPickerMulti(allowMulti);
     slotPickerRef.current.multiple = allowMulti;
-    pendingTargetRef.current = { side, index, mode };
+    pendingTargetRef.current = { side, index, mode, editorSessionId };
     slotPickerRef.current.click();
   };
 
@@ -458,6 +482,15 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     pendingTargetRef.current = null;
 
     if (files.length === 0 || !target) {
+      inputEl.value = '';
+      return;
+    }
+
+    const isEditorReplace = target.mode === 'single' && target.editorSessionId !== undefined;
+    if (
+      isEditorReplace &&
+      (target.editorSessionId !== editorSessionIdRef.current || !editingTargetRef.current)
+    ) {
       inputEl.value = '';
       return;
     }
@@ -510,11 +543,15 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
 
     const queueRunId = ++fileQueueRunIdRef.current;
     setIsPickingFile(true);
-    setLoadingSlotKeys((prev) => {
-      const next = new Set(prev);
-      targetKeys.forEach((k) => next.add(k));
-      return next;
-    });
+    if (isEditorReplace) {
+      setIsReplacingInEditor(true);
+    } else {
+      setLoadingSlotKeys((prev) => {
+        const next = new Set(prev);
+        targetKeys.forEach((k) => next.add(k));
+        return next;
+      });
+    }
 
     if (shouldShowQueueToast) {
       onShowToast(`Memproses ${filesToProcess.length} foto, mohon tunggu...`, 'loading');
@@ -544,7 +581,7 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
           processed = null;
         }
 
-        if (isMountedRef.current) {
+        if (isMountedRef.current && !isEditorReplace) {
           setLoadingSlotKeys((prev) => {
             if (!prev.has(slotKey)) return prev;
             const next = new Set(prev);
@@ -553,7 +590,12 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
           });
         }
 
-        if (!isMountedRef.current || queueRunId !== fileQueueRunIdRef.current) {
+        if (
+          !isMountedRef.current ||
+          queueRunId !== fileQueueRunIdRef.current ||
+          (isEditorReplace &&
+            (target.editorSessionId !== editorSessionIdRef.current || !editingTargetRef.current))
+        ) {
           freeSingleSlot(processed);
           break;
         }
@@ -587,6 +629,17 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
         );
         if (isDuplicateElsewhere) {
           duplicateDetected = true;
+        }
+
+        // Penggantian dari dalam modal editor ditahan sebagai draft agar modal tetap terbuka & user bisa crop/zoom/rotasi sebelum Simpan/Batal
+        if (isEditorReplace) {
+          const prevDraft = editingDraftSlotRef.current;
+          editingDraftSlotRef.current = processed;
+          setEditingDraftSlot(processed);
+          if (prevDraft && prevDraft !== processed) {
+            freeSingleSlot(prevDraft);
+          }
+          continue;
         }
 
         const previousSlot = (
@@ -625,11 +678,15 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     } finally {
       inputEl.value = '';
       if (isMountedRef.current) {
-        setLoadingSlotKeys((prev) => {
-          const next = new Set(prev);
-          targetKeys.forEach((k) => next.delete(k));
-          return next;
-        });
+        if (isEditorReplace) {
+          setIsReplacingInEditor(false);
+        } else {
+          setLoadingSlotKeys((prev) => {
+            const next = new Set(prev);
+            targetKeys.forEach((k) => next.delete(k));
+            return next;
+          });
+        }
         if (queueRunId === fileQueueRunIdRef.current) {
           setIsPickingFile(false);
           onDismissLoadingToast();
@@ -879,12 +936,44 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     ]
   );
 
+  const openPhotoEditor = (side: 'before' | 'after', index: number) => {
+    if (editingDraftSlotRef.current) {
+      freeSingleSlot(editingDraftSlotRef.current);
+      editingDraftSlotRef.current = null;
+    }
+    editorSessionIdRef.current += 1;
+    const nextTarget = { side, index };
+    editingTargetRef.current = nextTarget;
+    setEditingDraftSlot(null);
+    setIsReplacingInEditor(false);
+    setEditingTarget(nextTarget);
+  };
+
+  const closePhotoEditor = useCallback(() => {
+    editorSessionIdRef.current += 1;
+    if (editingDraftSlotRef.current) {
+      freeSingleSlot(editingDraftSlotRef.current);
+      editingDraftSlotRef.current = null;
+    }
+    setEditingDraftSlot(null);
+    setIsReplacingInEditor(false);
+    editingTargetRef.current = null;
+    setEditingTarget(null);
+  }, []);
+
   const handleConfirmResetAllPhotos = () => {
     setActiveConfirm(null);
     cancelSlotDrag();
     fileQueueRunIdRef.current += 1;
+    editorSessionIdRef.current += 1;
     setLoadingSlotKeys(new Set());
     setIsPickingFile(false);
+    setIsReplacingInEditor(false);
+    if (editingDraftSlotRef.current) {
+      freeSingleSlot(editingDraftSlotRef.current);
+      editingDraftSlotRef.current = null;
+    }
+    setEditingDraftSlot(null);
     const prevBefore = beforeSlots;
     const prevAfter = afterSlots;
     setBeforeSlots([]);
@@ -893,28 +982,57 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     prevAfter.forEach(disposeSlotCanvases);
     setIsReportSubmitted(false);
     onDismissLoadingToast();
+    editingTargetRef.current = null;
     setEditingTarget(null);
     if (slotPickerRef.current) slotPickerRef.current.value = '';
     onShowToast('Semua foto kolase berhasil direset.', 'success', 2200);
   };
 
   const handleSaveEditedSlot = (updatedSlot: LoadedPhotoSlot) => {
-    if (!editingTarget) return;
-    const setSlots = editingTarget.side === 'before' ? setBeforeSlots : setAfterSlots;
+    const currentTarget = editingTargetRef.current;
+    if (!currentTarget) {
+      freeSingleSlot(updatedSlot);
+      return;
+    }
+    const prevCommittedSlot = (
+      currentTarget.side === 'before'
+        ? slotsCleanupRef.current.before
+        : slotsCleanupRef.current.after
+    )[currentTarget.index];
+
+    const setSlots = currentTarget.side === 'before' ? setBeforeSlots : setAfterSlots;
     setSlots((prev) => {
       const next = [...prev];
-      next[editingTarget.index] = updatedSlot;
+      next[currentTarget.index] = updatedSlot;
       return next;
     });
-    setIsReportSubmitted(false);
+
+    if (
+      prevCommittedSlot &&
+      prevCommittedSlot !== updatedSlot &&
+      prevCommittedSlot.sourceCanvas !== updatedSlot.sourceCanvas
+    ) {
+      disposeSlotCanvases(prevCommittedSlot);
+    }
+
+    editorSessionIdRef.current += 1;
+    editingDraftSlotRef.current = null;
+    setEditingDraftSlot(null);
+    setIsReplacingInEditor(false);
+    editingTargetRef.current = null;
     setEditingTarget(null);
+    setIsReportSubmitted(false);
   };
 
   const handleReplaceEditedPhoto = () => {
-    if (!editingTarget) return;
-    const { side, index } = editingTarget;
-    triggerSlotPicker(side, index, 'single');
-    setEditingTarget(null);
+    const currentTarget = editingTargetRef.current;
+    if (!currentTarget) return;
+    triggerSlotPicker(
+      currentTarget.side,
+      currentTarget.index,
+      'single',
+      editorSessionIdRef.current
+    );
   };
 
   const handleConfirmClearCaptions = () => {
@@ -984,8 +1102,15 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
   const handleConfirmPostSend = () => {
     setPostSendModal(null);
     fileQueueRunIdRef.current += 1;
+    editorSessionIdRef.current += 1;
     setLoadingSlotKeys(new Set());
     setIsPickingFile(false);
+    setIsReplacingInEditor(false);
+    if (editingDraftSlotRef.current) {
+      freeSingleSlot(editingDraftSlotRef.current);
+      editingDraftSlotRef.current = null;
+    }
+    setEditingDraftSlot(null);
     const prevBefore = beforeSlots;
     const prevAfter = afterSlots;
     setBeforeSlots([]);
@@ -993,6 +1118,7 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     prevBefore.forEach(disposeSlotCanvases);
     prevAfter.forEach(disposeSlotCanvases);
     setRowCaptions(['', '', '']);
+    editingTargetRef.current = null;
     setEditingTarget(null);
     onDismissLoadingToast();
     setIsReportSubmitted(true);
@@ -1167,6 +1293,8 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
       ? (editingTarget.side === 'before' ? beforeSlots : afterSlots)[editingTarget.index] || null
       : null;
 
+  const activeEditorSlot = editingDraftSlot ?? editingSlot;
+
   const editingSlotLabel =
     editingTarget !== null
       ? `${editingTarget.side === 'before' ? 'Before' : 'After'} ${editingTarget.index + 1}`
@@ -1206,6 +1334,7 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
           type="file"
           accept="image/*"
           multiple={isPickerMulti}
+          onClick={(e) => e.stopPropagation()}
           onChange={handleSlotFileChange}
           className="hidden"
         />
@@ -1548,33 +1677,33 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
                                     draggable={false}
                                     onDragStart={(e) => e.preventDefault()}
                                     onContextMenu={(e) => e.preventDefault()}
-                                    onClick={() => {
-                                      if (
-                                        suppressNextClickRef.current ||
-                                        dragSessionRef.current.phase === 'dragging'
-                                      ) {
-                                        return;
-                                      }
-                                      setEditingTarget({ side: cell.side, index: r });
-                                    }}
-                                    className="h-full w-full cursor-pointer select-none object-cover [-webkit-touch-callout:none]"
-                                  />
-                                ) : (
-                                  <div
-                                    onClick={() => {
-                                      if (
-                                        suppressNextClickRef.current ||
-                                        dragSessionRef.current.phase === 'dragging'
-                                      ) {
-                                        return;
-                                      }
-                                      setEditingTarget({ side: cell.side, index: r });
-                                    }}
-                                    className="flex h-full w-full cursor-pointer items-center justify-center bg-slate-800 text-xs font-semibold text-slate-300"
-                                  >
-                                    {cell.label}
-                                  </div>
-                                )}
+                                      onClick={() => {
+                                        if (
+                                          suppressNextClickRef.current ||
+                                          dragSessionRef.current.phase === 'dragging'
+                                        ) {
+                                          return;
+                                        }
+                                        openPhotoEditor(cell.side, r);
+                                      }}
+                                      className="h-full w-full cursor-pointer select-none object-cover [-webkit-touch-callout:none]"
+                                    />
+                                  ) : (
+                                    <div
+                                      onClick={() => {
+                                        if (
+                                          suppressNextClickRef.current ||
+                                          dragSessionRef.current.phase === 'dragging'
+                                        ) {
+                                          return;
+                                        }
+                                        openPhotoEditor(cell.side, r);
+                                      }}
+                                      className="flex h-full w-full cursor-pointer items-center justify-center bg-slate-800 text-xs font-semibold text-slate-300"
+                                    >
+                                      {cell.label}
+                                    </div>
+                                  )}
 
                                 {isDropTarget && (
                                   <div className="pointer-events-none absolute inset-0 z-10 bg-cyan-400/15" />
@@ -1807,12 +1936,13 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
       </div>
 
       <PhotoEditorModal
-        isOpen={editingTarget !== null && editingSlot !== null}
+        isOpen={editingTarget !== null && activeEditorSlot !== null}
         slotLabel={editingSlotLabel}
-        slot={editingSlot}
+        slot={activeEditorSlot}
+        isReplacing={isReplacingInEditor}
         onSave={handleSaveEditedSlot}
         onReplacePhoto={handleReplaceEditedPhoto}
-        onCancel={() => setEditingTarget(null)}
+        onCancel={closePhotoEditor}
         onError={(msg) => onShowToast(msg, 'error')}
       />
 

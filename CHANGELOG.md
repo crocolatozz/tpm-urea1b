@@ -2,6 +2,14 @@
 
 Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** dicatat di file ini mengikuti standar [Semantic Versioning](https://semver.org/).
 
+## [2.12.2] - 2026-12-04
+
+### Diperbaiki
+- **Alur Ganti Foto di Dalam Modal Editor (`KolaseView.tsx`, `PhotoEditorModal.tsx`):** Memperbaiki bug di mana menekan tombol **Ganti Foto** langsung menutup modal editor (`setEditingTarget(null)`). Kini modal editor tetap terbuka dengan target slot aktif, foto pengganti diproses & dimuat sebagai *draft* dengan posisi *crop* `(0, 0)`, *zoom* `1x`, dan rotasi `0°` yang bersih (beserta indikator muat & *remount* kanvas `Cropper`), lalu baru disimpan ke slot saat tombol **Simpan** ditekan atau dibatalkan bersih via **Batal** sambil membersihkan *object URL* & *canvas* lama tanpa kebocoran memori.
+
+### Diubah
+- **Sinkronisasi Versi Patch `2.12.2` (`package.json`, `tpmData.ts`, `version.json`, `vite.config.js`, `useAppUpdater.ts`):** Menyelaraskan nomor versi aplikasi, badge footer, metadata `version.json`, serta `cacheId` Service Worker ke `v2.12.2`.
+
 ## [2.12.1] - 2026-12-04
 
 ### Diperbaiki

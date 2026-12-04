@@ -1,7 +1,7 @@
 {
-  "version": "2.12.1",
+  "version": "2.12.2",
   "notes": [
-    "Merender modal editor foto dan seluruh modal/overlay via portal ke document.body agar selalu berada di lapisan paling depan di atas header, tab bar, dan panel scroll-snap",
-    "Menambahkan safe-area inset atas/bawah/kiri/kanan serta isolasi gestur sentuh pada seluruh modal agar tombol aksi dan kontrol edit foto bebas terpotong"
+    "Memperbaiki alur Ganti Foto di dalam modal editor foto agar modal tetap terbuka dan langsung memuat foto baru untuk diatur zoom, rotasi, dan posisinya sebelum Simpan/Batal",
+    "Menambahkan pembersihan otomatis canvas & object URL draft foto lama secara aman tanpa kebocoran memori"
   ]
 }

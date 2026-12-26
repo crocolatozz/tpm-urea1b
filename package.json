@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "tsc --noEmit",
-    "preview": "vite preview"
+    "test": "bun test",
+    "preview": "vite preview",
+    "bump": "node scripts/bump-version.mjs"
   },
   "devDependencies": {
     "vite": "^5.4.0"

@@ -26,8 +26,19 @@ jobs:
         with:
           node-version: 20
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
       - name: Install dependencies
-        run: npm install
+        run: bun install --frozen-lockfile
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Test
+        run: npm test
 
       - name: Build Vite PWA (dist/)
         run: npm run build

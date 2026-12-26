@@ -5,7 +5,9 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 
 ## Perintah
 - `bun install` (lockfile: `bun.lock`), `npm run dev` (port 3000)
-- Wajib lolos sebelum commit: `npm run lint` (type-check) dan `npm run build`. Belum ada test otomatis.
+- Wajib lolos sebelum commit: `npm run lint` (type-check), `npm test`, dan `npm run build`. Workflow deploy menjalankan ketiganya dan batal deploy jika ada yang gagal.
+- Tes ada di `tests/` (Bun): logika shift/tanggal/rotasi dan kesamaan nomor versi. Jangan ubah ekspektasi tes hanya supaya lolos.
+- Tambah library dengan `bun add` dan commit `bun.lock`; CI menolak lockfile yang tidak sinkron
 - `npm run bump -- X.Y.Z`: samakan versi di semua file
 
 ## Bahaya

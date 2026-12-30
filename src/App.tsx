@@ -2,12 +2,10 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import {
   APP_VERSION,
-  buildExtremeDummyTag,
   ensureStorageVersionGuard,
   formatDateIndo,
   getAreaForDateAndShift,
   getOperationalShiftInfo,
-  getReportedLog,
   loadSavedPreferences,
   savePreferences,
   type GridType,
@@ -16,10 +14,8 @@ import {
 } from './data/tpmData';
 import {
   collectSlotBlobUrls,
-  createSyntheticContrastFile,
   disposeSlotCanvases,
   freeSlotArray,
-  processAndResizeFile,
   type LoadedPhotoSlot,
 } from './utils/imageCollage';
 import { useNativeTouchGuard } from './hooks/useNativeTouchGuard';
@@ -32,8 +28,6 @@ import {
 } from './hooks/useAppUpdater';
 import {
   publishShiftReport,
-  reloadShiftReportsFromFirestore,
-  setFirestoreWriteBlocked,
   subscribeToShiftReports,
   unpublishShiftReport,
 } from './services/shiftReportSync';
@@ -44,7 +38,6 @@ import { GuideModal } from './components/GuideModal';
 import { ChangelogModal } from './components/ChangelogModal';
 import { IosInstallModal } from './components/IosInstallModal';
 import { ForceUpdateModal } from './components/ForceUpdateModal';
-import { DeveloperModeModal } from './components/DeveloperModeModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import {
   IconAlertTriangle,
@@ -55,7 +48,6 @@ import {
   IconHelpCircle,
   IconLoader,
   IconSettings,
-  IconWrench,
   IconXCircle,
 } from './components/Icons';
 
@@ -78,12 +70,6 @@ interface UnifiedToastState {
   message: string;
   kind: KolaseToastKind;
 }
-
-const DEV_TEST_ROWS: [string, string, string] = [
-  'ABCDEFGHIJKLMnopqrstuvwxyz0123',
-  'NOPQRSTUVWXYZabcdefghijklm4567',
-  '0123456789 &/-().,:+!?@#%*=_<>',
-];
 
 function parseLocationToRouteState(): ParsedHashRoute {
   const hash = window.location.hash || '';
@@ -139,10 +125,7 @@ interface AppHeaderNavProps {
   indicatorTrackRef: React.RefObject<HTMLDivElement | null>;
   indicatorBarRef: React.RefObject<HTMLDivElement | null>;
   route: AppRoute;
-  devModeActive: boolean;
-  onSettingsGearTap: () => void;
   onOpenGuide: () => void;
-  onOpenDevModal: () => void;
   onNavigateJadwal: () => void;
   onNavigateKolase: () => void;
 }
@@ -152,10 +135,7 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
   indicatorTrackRef,
   indicatorBarRef,
   route,
-  devModeActive,
-  onSettingsGearTap,
   onOpenGuide,
-  onOpenDevModal,
   onNavigateJadwal,
   onNavigateKolase,
 }) => (
@@ -165,20 +145,7 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
   >
     <header className="flex flex-col items-center text-center">
       <h1 className="mb-1 flex items-center justify-center gap-2 text-[21px] font-bold tracking-tight text-white sm:text-[22px]">
-        <button
-          type="button"
-          onPointerDown={onSettingsGearTap}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onSettingsGearTap();
-            }
-          }}
-          aria-label="Ikon Pengaturan Dashboard TPM"
-          className="pointer-events-auto inline-flex select-none touch-manipulation cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-sky-400 transition active:scale-90"
-        >
-          <IconSettings className="h-5 w-5" />
-        </button>
+        <IconSettings className="h-5 w-5 text-sky-400" />
         <span>Dashboard TPM Urea 1B</span>
       </h1>
       <p className="text-sm text-slate-300">Monitoring Jadwal &amp; Pembuatan Kolase Foto</p>
@@ -190,16 +157,6 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
         >
           <IconHelpCircle className="h-4 w-4" /> Panduan
         </button>
-        {devModeActive && (
-          <button
-            type="button"
-            onClick={onOpenDevModal}
-            className="pointer-events-auto inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-[7px] text-[11px] font-bold tracking-wider text-amber-400 transition hover:bg-amber-500/25 active:scale-95"
-          >
-            <IconWrench className="h-3 w-3" />
-            <span>TEST MODE</span>
-          </button>
-        )}
       </div>
     </header>
 
@@ -280,7 +237,6 @@ export const App: React.FC = () => {
 
   // Draft baru boleh disimpan setelah draft lama selesai dipulihkan, agar tidak tertimpa state kosong
   const [isDraftReady, setIsDraftReady] = useState(false);
-  const draftLoadRunIdRef = useRef(0);
   const draftSaveErrorShownRef = useRef(false);
   const kolaseContextRef = useRef(kolaseContext);
   kolaseContextRef.current = kolaseContext;
@@ -288,15 +244,7 @@ export const App: React.FC = () => {
   const [guideOpen, setGuideOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [iosModalOpen, setIosModalOpen] = useState(false);
-  const [devModeActive, setDevModeActive] = useState(false);
-  const [devModalOpen, setDevModalOpen] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
-
-  const gearTapCountRef = useRef(0);
-  const gearLastTapRef = useRef(0);
-  const devModeActiveRef = useRef(false);
-  const devFillRunIdRef = useRef(0);
-  const latestRealReportedLogRef = useRef<Record<string, ReportedLogEntry>>(getReportedLog());
 
   const activeBlobUrlsRef = useRef<Set<string>>(new Set());
   const pendingRevokeTimersRef = useRef<Set<number>>(new Set());
@@ -308,7 +256,6 @@ export const App: React.FC = () => {
 
   const [toast, setToast] = useState<UnifiedToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const testToastSeqTimersRef = useRef<number[]>([]);
 
   // Wadah dual-panel horizontal CSS Scroll-Snap + dua panel vertikal independen + header tunggal melayang
   const fadeContainerRef = useRef<HTMLDivElement | null>(null);
@@ -344,11 +291,6 @@ export const App: React.FC = () => {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
-  }, []);
-
-  const clearTestToastSequence = useCallback(() => {
-    testToastSeqTimersRef.current.forEach((tid) => window.clearTimeout(tid));
-    testToastSeqTimersRef.current = [];
   }, []);
 
   const showToast = useCallback(
@@ -393,7 +335,6 @@ export const App: React.FC = () => {
     confirmUpdate,
     dismissUpdate,
     checkForUpdatesManual,
-    simulateUpdatePrompt,
   } = useAppUpdater({
     suppressPrompt: effectiveHasFilledPhotos,
     onBeforeReloadFadeOut: handleBeforeReloadFadeOut,
@@ -450,14 +391,15 @@ export const App: React.FC = () => {
   }, [showToast]);
 
   // Pulihkan foto & keterangan yang belum selesai; isian baru dari user selalu diutamakan
-  const restoreKolaseDraft = useCallback(
-    async (baseContext: KolaseContextState) => {
-      const runId = ++draftLoadRunIdRef.current;
+  useEffect(() => {
+    let cancelled = false;
+    const initialContext = kolaseContextRef.current;
+    const restoreDraft = async () => {
       const draft = await loadKolaseDraft().catch((error: unknown) => {
         console.warn('Gagal memuat draft kolase:', error);
         return null;
       });
-      if (runId !== draftLoadRunIdRef.current) {
+      if (cancelled) {
         freeSlotArray([...(draft?.before ?? []), ...(draft?.after ?? [])]);
         return;
       }
@@ -473,7 +415,7 @@ export const App: React.FC = () => {
           prev[2] || draft.captions[2],
         ]);
         setIsReportSubmitted(draft.submitted);
-        if (kolaseContextRef.current === baseContext) {
+        if (kolaseContextRef.current === initialContext) {
           setKolaseContext({ date: draft.date, shift: draft.shift, area: draft.area });
         }
 
@@ -495,20 +437,16 @@ export const App: React.FC = () => {
         }
       }
       setIsDraftReady(true);
-    },
-    [showToast]
-  );
-
-  useEffect(() => {
-    void restoreKolaseDraft(kolaseContextRef.current);
-    return () => {
-      draftLoadRunIdRef.current += 1;
     };
-  }, [restoreKolaseDraft]);
+    void restoreDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
 
   // Simpan draft setiap ada perubahan (tanpa jeda) karena aplikasi bisa ditutup paksa kapan saja
   useEffect(() => {
-    if (!isDraftReady || devModeActive) return;
+    if (!isDraftReady) return;
     saveKolaseDraft(
       {
         ...kolaseContext,
@@ -530,7 +468,6 @@ export const App: React.FC = () => {
   }, [
     afterSlots,
     beforeSlots,
-    devModeActive,
     isDraftReady,
     isReportSubmitted,
     kolaseContext,
@@ -538,11 +475,9 @@ export const App: React.FC = () => {
     showToast,
   ]);
 
-  // Simpan preferensi grid hanya di luar Developer Mode
   useEffect(() => {
-    if (devModeActive) return;
     savePreferences({ grid: kolaseGridType });
-  }, [devModeActive, kolaseGridType]);
+  }, [kolaseGridType]);
 
   // Post-commit ObjectURL cleanup di level App.tsx: tidak pernah mencabut URL aktif saat pindah tab
   useEffect(() => {
@@ -667,10 +602,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     ensureStorageVersionGuard();
     return () => {
-      setFirestoreWriteBlocked(false);
       clearProgrammaticSlide();
       clearToastTimer();
-      clearTestToastSequence();
       pendingRevokeTimersRef.current.forEach((tid) => window.clearTimeout(tid));
       pendingRevokeTimersRef.current.clear();
       activeBlobUrlsRef.current.forEach((url) => {
@@ -684,22 +617,13 @@ export const App: React.FC = () => {
       slotsCleanupRef.current.before.forEach(disposeSlotCanvases);
       slotsCleanupRef.current.after.forEach(disposeSlotCanvases);
     };
-  }, [clearProgrammaticSlide, clearTestToastSequence, clearToastTimer]);
+  }, [clearProgrammaticSlide, clearToastTimer]);
 
   // Real-time Firestore + localStorage sync for reported shift badges
   useEffect(() => {
     const unsubscribe = subscribeToShiftReports(
-      (merged) => {
-        latestRealReportedLogRef.current = merged;
-        if (!devModeActiveRef.current) {
-          setReportedLog(merged);
-        }
-      },
-      (errMessage) => {
-        if (!devModeActiveRef.current) {
-          showToast(errMessage, 'error');
-        }
-      }
+      (merged) => setReportedLog(merged),
+      (errMessage) => showToast(errMessage, 'error')
     );
     return () => unsubscribe();
   }, [showToast]);
@@ -875,25 +799,19 @@ export const App: React.FC = () => {
     setGuideOpen(true);
   }, []);
 
-  const handleOpenDevModal = useCallback(() => {
-    setDevModalOpen(true);
-  }, []);
-
   const handleReportSubmitted = useCallback(
     async (dateStr: string, shift: ShiftName, area: string) => {
-      // Optimistic local React state update (Firestore & localStorage diblokir penuh saat Test Mode aktif)
+      // Optimistic local React state update
       setReportedLog((prev) => ({
         ...prev,
         [`${dateStr}_${shift}`]: { area: area || '-', ts: Date.now() },
       }));
-      if (!devModeActive) {
-        const res = await publishShiftReport(dateStr, shift, area);
-        if (!res.ok && res.errorMessage) {
-          showToast(res.errorMessage, 'error');
-        }
+      const res = await publishShiftReport(dateStr, shift, area);
+      if (!res.ok && res.errorMessage) {
+        showToast(res.errorMessage, 'error');
       }
     },
-    [devModeActive, showToast]
+    [showToast]
   );
 
   const handleReportUndo = useCallback(
@@ -905,18 +823,16 @@ export const App: React.FC = () => {
         delete next[key];
         return next;
       });
-      if (!devModeActive) {
-        const res = await unpublishShiftReport(dateStr, shift);
-        if (!res.ok) {
-          if (res.errorMessage) {
-            showToast(res.errorMessage, 'error');
-          }
-          return false;
+      const res = await unpublishShiftReport(dateStr, shift);
+      if (!res.ok) {
+        if (res.errorMessage) {
+          showToast(res.errorMessage, 'error');
         }
+        return false;
       }
       return true;
     },
-    [devModeActive, showToast]
+    [showToast]
   );
 
   const handleReportRestore = useCallback(
@@ -929,14 +845,12 @@ export const App: React.FC = () => {
         ...prev,
         [`${dateStr}_${shift}`]: previousEntry,
       }));
-      if (!devModeActive) {
-        const res = await publishShiftReport(dateStr, shift, previousEntry.area);
-        if (!res.ok && res.errorMessage) {
-          showToast(res.errorMessage, 'error');
-        }
+      const res = await publishShiftReport(dateStr, shift, previousEntry.area);
+      if (!res.ok && res.errorMessage) {
+        showToast(res.errorMessage, 'error');
       }
     },
-    [devModeActive, handleReportUndo, showToast]
+    [handleReportUndo, showToast]
   );
 
   const handleKolaseDateChange = useCallback((newDate: string) => {
@@ -981,130 +895,6 @@ export const App: React.FC = () => {
     }
   }, [checkForUpdatesManual, showToast]);
 
-  const handleSettingsGearTap = useCallback(() => {
-    const now = Date.now();
-    if (now - gearLastTapRef.current > 3000) {
-      gearTapCountRef.current = 0;
-    }
-    gearLastTapRef.current = now;
-    gearTapCountRef.current += 1;
-
-    if (gearTapCountRef.current >= 5) {
-      gearTapCountRef.current = 0;
-      setFirestoreWriteBlocked(true);
-      devModeActiveRef.current = true;
-      setDevModeActive(true);
-      setDevModalOpen(true);
-    }
-  }, []);
-
-  const handleDevAutoFill = useCallback(async () => {
-    const runId = ++devFillRunIdRef.current;
-    const extremeTag = buildExtremeDummyTag();
-    const op = getOperationalShiftInfo();
-    setDevModalOpen(false);
-    setKolaseGridType('2x3');
-    setRowCaptions([...DEV_TEST_ROWS]);
-    navigateToKolase({
-      date: op.dateStr,
-      shift: op.shift,
-      area: extremeTag,
-    });
-
-    const specs = [
-      { color: '#F8FAFC', striped: false },
-      { color: '#090D16', striped: false },
-      { color: '#EAB308', striped: false },
-      { color: '#64748B', striped: false },
-      { color: '#0284C7', striped: false },
-      { color: '#0F172A', striped: true },
-    ];
-
-    const loaded = await Promise.all(
-      specs.map(async (spec, idx) => {
-        const file = await createSyntheticContrastFile(idx, spec.color, spec.striped);
-        if (!file) return null;
-        return await processAndResizeFile(file);
-      })
-    );
-
-    if (runId !== devFillRunIdRef.current || !devModeActiveRef.current) {
-      freeSlotArray(loaded);
-      return;
-    }
-
-    const prevBefore = slotsCleanupRef.current.before;
-    const prevAfter = slotsCleanupRef.current.after;
-    setBeforeSlots([loaded[0] ?? null, loaded[2] ?? null, loaded[4] ?? null]);
-    setAfterSlots([loaded[1] ?? null, loaded[3] ?? null, loaded[5] ?? null]);
-    prevBefore.forEach(disposeSlotCanvases);
-    prevAfter.forEach(disposeSlotCanvases);
-    setIsReportSubmitted(false);
-  }, [navigateToKolase]);
-
-  const handleDevTestToasts = useCallback(() => {
-    clearTestToastSequence();
-    setDevModalOpen(false);
-    showToast('Tes Toast Peringatan: Data belum lengkap.', 'warning', 1500);
-    const errTimer = window.setTimeout(() => {
-      showToast('Tes Toast Error: Gagal memproses atau sinkronisasi data.', 'error', 1500);
-    }, 1600);
-    const okTimer = window.setTimeout(() => {
-      showToast('Tes Toast Sukses: Operasi berhasil dijalankan.', 'success', 2200);
-    }, 3200);
-    testToastSeqTimersRef.current = [errTimer, okTimer];
-  }, [clearTestToastSequence, showToast]);
-
-  const handleDevSimulateUpdate = useCallback(() => {
-    setDevModalOpen(false);
-    simulateUpdatePrompt();
-  }, [simulateUpdatePrompt]);
-
-  const handleDevCleanupAndExit = useCallback(() => {
-    devFillRunIdRef.current += 1;
-    clearTestToastSequence();
-
-    const prevBefore = slotsCleanupRef.current.before;
-    const prevAfter = slotsCleanupRef.current.after;
-    setBeforeSlots([]);
-    setAfterSlots([]);
-    prevBefore.forEach(disposeSlotCanvases);
-    prevAfter.forEach(disposeSlotCanvases);
-    setRowCaptions(['', '', '']);
-    setIsReportSubmitted(false);
-
-    // Wajib kembalikan Tanggal, Shift, Tag Equipment & Locked ke jadwal shift aktif saat ini
-    const op = getOperationalShiftInfo();
-    const activeArea = getAreaForDateAndShift(op.dateStr, op.shift);
-    const activeContext: KolaseContextState = {
-      date: op.dateStr,
-      shift: op.shift,
-      area: activeArea,
-    };
-    kolaseContextRef.current = activeContext;
-    setKolaseContext(activeContext);
-    setKolaseSelectionKey((k) => k + 1);
-
-    devModeActiveRef.current = false;
-    setDevModeActive(false);
-    setDevModalOpen(false);
-    setFirestoreWriteBlocked(false);
-
-    // Hapus semua centang simulasi & pulihkan status real dari cache, lalu muat ulang data asli Firestore tanpa refresh halaman
-    setReportedLog({ ...latestRealReportedLogRef.current });
-    void reloadShiftReportsFromFirestore().then((freshLog) => {
-      latestRealReportedLogRef.current = freshLog;
-      if (!devModeActiveRef.current) {
-        setReportedLog(freshLog);
-      }
-    });
-    showToast('Data dummy dibersihkan & jadwal shift aktif dipulihkan.', 'success', 2500);
-
-    // Draft asli tidak ikut tertimpa data dummy, jadi muat kembali
-    setIsDraftReady(false);
-    void restoreKolaseDraft(activeContext);
-  }, [clearTestToastSequence, restoreKolaseDraft, showToast]);
-
   const renderPanelFooter = () => (
     <footer className="mt-1 flex w-full flex-col items-center gap-3 pt-2 text-center">
       {showInstallButton && (
@@ -1145,10 +935,7 @@ export const App: React.FC = () => {
           indicatorTrackRef={indicatorTrackRef}
           indicatorBarRef={indicatorBarRef}
           route={route}
-          devModeActive={devModeActive}
-          onSettingsGearTap={handleSettingsGearTap}
           onOpenGuide={handleOpenGuide}
-          onOpenDevModal={handleOpenDevModal}
           onNavigateJadwal={navigateToJadwal}
           onNavigateKolase={navigateToKolase}
         />
@@ -1171,7 +958,6 @@ export const App: React.FC = () => {
             <div ref={jadwalInnerRef} className="flex flex-col gap-4">
               <DashboardView
                 reportedLog={reportedLog}
-                devModeActive={devModeActive}
                 onSelectShift={handleSelectShiftFromDashboard}
                 onUndoReport={handleReportUndo}
                 onShowToast={showToast}
@@ -1193,7 +979,6 @@ export const App: React.FC = () => {
                 area={kolaseContext.area}
                 selectionKey={kolaseSelectionKey}
                 reportedLog={reportedLog}
-                devModeActive={devModeActive}
                 gridType={kolaseGridType}
                 beforeSlots={beforeSlots}
                 afterSlots={afterSlots}
@@ -1232,14 +1017,6 @@ export const App: React.FC = () => {
         errorMsg={errorMsg}
         onConfirm={confirmUpdate}
         onDismiss={dismissUpdate}
-      />
-      <DeveloperModeModal
-        isOpen={devModalOpen}
-        onClose={() => setDevModalOpen(false)}
-        onAutoFillExtreme={() => void handleDevAutoFill()}
-        onTestToasts={handleDevTestToasts}
-        onSimulatePwaUpdate={handleDevSimulateUpdate}
-        onCleanupAndExit={handleDevCleanupAndExit}
       />
       <OfflineBanner />
 

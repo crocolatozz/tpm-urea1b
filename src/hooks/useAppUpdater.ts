@@ -15,7 +15,6 @@ export type UpdateModalState =
       releaseNotes: string[];
       swDriven: boolean;
       manualTriggered: boolean;
-      simulated?: boolean;
     };
 
 export type ManualCheckResult = 'update-available' | 'up-to-date' | 'offline';
@@ -339,23 +338,6 @@ export function useAppUpdater(options: UseAppUpdaterOptions = {}) {
     }
   }, []);
 
-  const simulateUpdatePrompt = useCallback(() => {
-    isDismissedRef.current = false;
-    setErrorMsg(null);
-    setUpdatePhase('idle');
-    setModalState({
-      mode: 'prompt',
-      remoteVersion: '2.13.0',
-      releaseNotes: [
-        'Simulasi pratinjau pop-up pembaruan PWA dengan alur animasi asli (tanpa reload browser).',
-        'Memastikan transisi overlay fade-out/fade-in, badge versi, dan tombol aksi tampil persis seperti update nyata.',
-      ],
-      swDriven: false,
-      manualTriggered: true,
-      simulated: true,
-    });
-  }, []);
-
   const dismissUpdate = useCallback(() => {
     if (updatePhase !== 'idle' || isReloadingRef.current) return;
     isDismissedRef.current = true;
@@ -369,23 +351,6 @@ export function useAppUpdater(options: UseAppUpdaterOptions = {}) {
     if (modalState.mode !== 'prompt' || updatePhase !== 'idle' || isReloadingRef.current) return;
     setUpdatePhase('updating');
     setErrorMsg(null);
-
-    if (modalState.simulated) {
-      window.setTimeout(() => {
-        if (isReloadingRef.current) return;
-        isReloadingRef.current = true;
-        setUpdatePhase('reloading');
-        onBeforeReloadFadeOutRef.current?.();
-
-        window.setTimeout(() => {
-          isReloadingRef.current = false;
-          setUpdatePhase('idle');
-          setModalState({ mode: 'closed' });
-          onCancelFadeOutRef.current?.();
-        }, RELOAD_FADE_DELAY_MS);
-      }, 450);
-      return;
-    }
 
     const swContainer = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
     let fallbackTimerId: number | null = null;
@@ -509,6 +474,5 @@ export function useAppUpdater(options: UseAppUpdaterOptions = {}) {
     confirmUpdate,
     dismissUpdate,
     checkForUpdatesManual,
-    simulateUpdatePrompt,
   };
 }

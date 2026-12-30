@@ -9,7 +9,7 @@ Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** di
 - **Panduan (`GuideModal.tsx`):** Menambahkan penjelasan penyimpanan otomatis.
 
 ### Diubah
-- **Keluar Developer Mode (`App.tsx`):** Draft asli dimuat kembali setelah data dummy dibersihkan.
+- **Developer Mode Dihapus (`App.tsx`, `DeveloperModeModal.tsx`, `KolaseView.tsx`, `DashboardView.tsx`, `useAppUpdater.ts`, `shiftReportSync.ts`):** Menghapus mode pengujian tersembunyi (ketuk ikon gear 5x) beserta data dummy, tes toast, dan simulasi update. Ikon gear kini hanya hiasan judul.
 
 ## [2.12.2] - 2026-12-04
 

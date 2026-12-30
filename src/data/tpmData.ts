@@ -46,10 +46,6 @@ export const masterTPMUrea1B: Record<number, DayRotation> = {
   15: { PAGI: 'GA102A OIL', SORE: 'GA102B OIL', MALAM: 'FLARE' },
 };
 
-export function buildExtremeDummyTag(): string {
-  return 'TEST-TAG-9999';
-}
-
 export const SHIFT_TIME_RANGES: Record<ShiftName, string> = {
   PAGI: '07:00 – 15:00',
   SORE: '15:00 – 23:00',

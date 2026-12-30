@@ -12,16 +12,16 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 
 ## Bahaya
 - **Push ke `main` = langsung deploy ke GitHub Pages** yang dipakai operator. Kerja di branch; merge hanya jika diminta.
-- **`npm run dev` memakai Firestore produksi.** Kirim/reset laporan saat mengetes akan mengubah data asli. Sebelum menguji alur itu, aktifkan Developer Mode (tap ikon gear 5x dalam jeda < 3 detik) yang memblokir tulis ke Firestore.
+- **Firestore yang dipakai selalu produksi.** Di `npm run dev` tulis/hapus dimatikan otomatis (`FIRESTORE_WRITE_DISABLED` di `shiftReportSync.ts`), tetapi `npm run preview` dan hasil build tetap menulis data asli: blokir jaringan Firestore saat menguji kirim/reset laporan di sana.
 - `firestore.rules` tidak ikut ter-deploy oleh workflow; perubahannya harus dipasang manual di Firebase.
 - Repo ini publik: jangan commit secret atau data internal pabrik.
 
 ## Peta kode
-- `src/App.tsx`: shell, tab, footer, Developer Mode, sinkron laporan
+- `src/App.tsx`: shell, tab, footer, sinkron laporan
 - `src/components/DashboardView.tsx`: jadwal; `KolaseView.tsx`: kolase, picker, kirim WhatsApp
 - `src/data/tpmData.ts`: rotasi 15 hari, logika shift/tanggal, localStorage, `APP_VERSION`
 - `src/utils/imageCollage.ts`: resize foto, HEIC, render canvas. Preview di `KolaseView` harus tetap identik dengan hasil export canvas
-- `src/services/kolaseDraftStorage.ts`: draft kolase (foto + keterangan) di IndexedDB, dipulihkan saat cold start; tidak disimpan saat Developer Mode
+- `src/services/kolaseDraftStorage.ts`: draft kolase (foto + keterangan) di IndexedDB, dipulihkan saat cold start
 - `src/services/shiftReportSync.ts`: baca/tulis Firestore; `src/hooks/useAppUpdater.ts`: update PWA
 
 ## Versi & changelog

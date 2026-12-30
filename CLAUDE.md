@@ -21,6 +21,7 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 - `src/components/DashboardView.tsx`: jadwal; `KolaseView.tsx`: kolase, picker, kirim WhatsApp
 - `src/data/tpmData.ts`: rotasi 15 hari, logika shift/tanggal, localStorage, `APP_VERSION`
 - `src/utils/imageCollage.ts`: resize foto, HEIC, render canvas. Preview di `KolaseView` harus tetap identik dengan hasil export canvas
+- `src/services/kolaseDraftStorage.ts`: draft kolase (foto + keterangan) di IndexedDB, dipulihkan saat cold start; tidak disimpan saat Developer Mode
 - `src/services/shiftReportSync.ts`: baca/tulis Firestore; `src/hooks/useAppUpdater.ts`: update PWA
 
 ## Versi & changelog

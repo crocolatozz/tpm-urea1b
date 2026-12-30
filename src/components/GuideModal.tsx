@@ -226,6 +226,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
                   <ReportedBadge size="sm" className="align-[-0.25em]" />.
                 </li>
                 <li>
+                  Foto &amp; keterangan <strong className="text-white">tersimpan otomatis</strong> di
+                  HP ini, jadi tetap ada walau aplikasi tertutup sebelum laporan dikirim.
+                </li>
+                <li>
                   Setelah proses kirim selesai, konfirmasi akan muncul: pilih{' '}
                   <strong className="text-emerald-400">Ya, Update</strong> untuk menjaga status{' '}
                   <ReportedBadge size="sm" className="align-[-0.25em]" /> dan membersihkan foto

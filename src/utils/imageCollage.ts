@@ -81,6 +81,19 @@ export function freeSlotArray(slots: Array<LoadedPhotoSlot | null | undefined>):
   slots.forEach(freeSingleSlot);
 }
 
+export function canvasToJpegBlob(
+  canvas: HTMLCanvasElement,
+  quality: number
+): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      canvas.toBlob(resolve, 'image/jpeg', quality);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 function canvasToObjectUrl(canvas: HTMLCanvasElement, quality: number): Promise<string> {
   return new Promise((resolve) => {
     try {
@@ -442,6 +455,45 @@ export async function processAndResizeFile(file: File): Promise<LoadedPhotoSlot 
   }
 
   return result;
+}
+
+async function decodeBlobToCanvas(blob: Blob): Promise<HTMLCanvasElement | null> {
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Foto draft tidak bisa dibaca'));
+      img.src = url;
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !canvas.width || !canvas.height) return null;
+    ctx.drawImage(img, 0, 0);
+    return canvas;
+  } catch {
+    return null;
+  } finally {
+    img.onload = null;
+    img.onerror = null;
+    img.src = '';
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Bangun ulang slot dari draft tersimpan tanpa resize/encode ulang foto asli
+export async function restorePhotoSlot(
+  sourceBlob: Blob,
+  editedBlob: Blob | null
+): Promise<LoadedPhotoSlot | null> {
+  const sourceCanvas = await decodeBlobToCanvas(sourceBlob);
+  if (!sourceCanvas) return null;
+  const canvas = (editedBlob && (await decodeBlobToCanvas(editedBlob))) || sourceCanvas;
+  const sourceUrl = URL.createObjectURL(sourceBlob);
+  const previewUrl = await createThumbnailObjectUrl(canvas);
+  return { canvas, sourceCanvas, sourceUrl, previewUrl: previewUrl || sourceUrl };
 }
 
 function drawRoundedRect(

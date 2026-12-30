@@ -4,6 +4,7 @@ import {
   APP_VERSION,
   buildExtremeDummyTag,
   ensureStorageVersionGuard,
+  formatDateIndo,
   getAreaForDateAndShift,
   getOperationalShiftInfo,
   getReportedLog,
@@ -36,6 +37,7 @@ import {
   subscribeToShiftReports,
   unpublishShiftReport,
 } from './services/shiftReportSync';
+import { loadKolaseDraft, saveKolaseDraft } from './services/kolaseDraftStorage';
 import { DashboardView } from './components/DashboardView';
 import { KolaseView, type KolaseToastKind } from './components/KolaseView';
 import { GuideModal } from './components/GuideModal';
@@ -276,6 +278,13 @@ export const App: React.FC = () => {
   const [rowCaptions, setRowCaptions] = useState<[string, string, string]>(['', '', '']);
   const [isReportSubmitted, setIsReportSubmitted] = useState<boolean>(false);
 
+  // Draft baru boleh disimpan setelah draft lama selesai dipulihkan, agar tidak tertimpa state kosong
+  const [isDraftReady, setIsDraftReady] = useState(false);
+  const draftLoadRunIdRef = useRef(0);
+  const draftSaveErrorShownRef = useRef(false);
+  const kolaseContextRef = useRef(kolaseContext);
+  kolaseContextRef.current = kolaseContext;
+
   const [guideOpen, setGuideOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [iosModalOpen, setIosModalOpen] = useState(false);
@@ -439,6 +448,95 @@ export const App: React.FC = () => {
       window.clearTimeout(checkTimerId);
     };
   }, [showToast]);
+
+  // Pulihkan foto & keterangan yang belum selesai; isian baru dari user selalu diutamakan
+  const restoreKolaseDraft = useCallback(
+    async (baseContext: KolaseContextState) => {
+      const runId = ++draftLoadRunIdRef.current;
+      const draft = await loadKolaseDraft().catch((error: unknown) => {
+        console.warn('Gagal memuat draft kolase:', error);
+        return null;
+      });
+      if (runId !== draftLoadRunIdRef.current) {
+        freeSlotArray([...(draft?.before ?? []), ...(draft?.after ?? [])]);
+        return;
+      }
+      if (draft) {
+        const mergeSlots =
+          (saved: Array<LoadedPhotoSlot | null>) => (prev: Array<LoadedPhotoSlot | null>) =>
+            saved.map((slot, idx) => prev[idx] ?? slot);
+        setBeforeSlots(mergeSlots(draft.before));
+        setAfterSlots(mergeSlots(draft.after));
+        setRowCaptions((prev) => [
+          prev[0] || draft.captions[0],
+          prev[1] || draft.captions[1],
+          prev[2] || draft.captions[2],
+        ]);
+        setIsReportSubmitted(draft.submitted);
+        if (kolaseContextRef.current === baseContext) {
+          setKolaseContext({ date: draft.date, shift: draft.shift, area: draft.area });
+        }
+
+        const label = `${draft.area || '-'} • ${draft.shift} • ${formatDateIndo(draft.date)}`;
+        if (draft.failedPhotos > 0) {
+          showToast(
+            `Draft ${label} dipulihkan, tetapi ${draft.failedPhotos} foto gagal dimuat.`,
+            'error',
+            6000
+          );
+        } else if (draft.submitted) {
+          showToast(
+            `Kolase ${label} sudah pernah dikirim. Reset foto & keterangan bila sudah selesai.`,
+            'warning',
+            6000
+          );
+        } else {
+          showToast(`Draft kolase ${label} dipulihkan.`, 'success', 4500);
+        }
+      }
+      setIsDraftReady(true);
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    void restoreKolaseDraft(kolaseContextRef.current);
+    return () => {
+      draftLoadRunIdRef.current += 1;
+    };
+  }, [restoreKolaseDraft]);
+
+  // Simpan draft setiap ada perubahan (tanpa jeda) karena aplikasi bisa ditutup paksa kapan saja
+  useEffect(() => {
+    if (!isDraftReady || devModeActive) return;
+    saveKolaseDraft(
+      {
+        ...kolaseContext,
+        captions: rowCaptions,
+        submitted: isReportSubmitted,
+        before: beforeSlots,
+        after: afterSlots,
+      },
+      () => {
+        if (draftSaveErrorShownRef.current) return;
+        draftSaveErrorShownRef.current = true;
+        showToast(
+          'Draft gagal disimpan di HP ini. Jangan tutup aplikasi sebelum laporan dikirim.',
+          'error',
+          6000
+        );
+      }
+    );
+  }, [
+    afterSlots,
+    beforeSlots,
+    devModeActive,
+    isDraftReady,
+    isReportSubmitted,
+    kolaseContext,
+    rowCaptions,
+    showToast,
+  ]);
 
   // Simpan preferensi grid hanya di luar Developer Mode
   useEffect(() => {
@@ -978,11 +1076,13 @@ export const App: React.FC = () => {
     // Wajib kembalikan Tanggal, Shift, Tag Equipment & Locked ke jadwal shift aktif saat ini
     const op = getOperationalShiftInfo();
     const activeArea = getAreaForDateAndShift(op.dateStr, op.shift);
-    setKolaseContext({
+    const activeContext: KolaseContextState = {
       date: op.dateStr,
       shift: op.shift,
       area: activeArea,
-    });
+    };
+    kolaseContextRef.current = activeContext;
+    setKolaseContext(activeContext);
     setKolaseSelectionKey((k) => k + 1);
 
     devModeActiveRef.current = false;
@@ -999,7 +1099,11 @@ export const App: React.FC = () => {
       }
     });
     showToast('Data dummy dibersihkan & jadwal shift aktif dipulihkan.', 'success', 2500);
-  }, [clearTestToastSequence, showToast]);
+
+    // Draft asli tidak ikut tertimpa data dummy, jadi muat kembali
+    setIsDraftReady(false);
+    void restoreKolaseDraft(activeContext);
+  }, [clearTestToastSequence, restoreKolaseDraft, showToast]);
 
   const renderPanelFooter = () => (
     <footer className="mt-1 flex w-full flex-col items-center gap-3 pt-2 text-center">

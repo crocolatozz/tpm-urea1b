@@ -2,6 +2,15 @@
 
 Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** dicatat di file ini mengikuti standar [Semantic Versioning](https://semver.org/).
 
+## [2.13.0] - 2026-12-30
+
+### Ditambahkan
+- **Draft Kolase Tersimpan Otomatis (`kolaseDraftStorage.ts`, `App.tsx`, `imageCollage.ts`):** Foto terpasang (termasuk hasil kamera langsung dan hasil crop/rotasi), keterangan kegiatan, tanggal, shift, dan Tag Equipment kini disimpan di HP (IndexedDB) setiap ada perubahan, lalu dipulihkan saat aplikasi dibuka lagi setelah ditutup paksa. Draft dihapus setelah laporan dikonfirmasi terkirim atau foto & keterangan dikosongkan.
+- **Panduan (`GuideModal.tsx`):** Menambahkan penjelasan penyimpanan otomatis.
+
+### Diubah
+- **Keluar Developer Mode (`App.tsx`):** Draft asli dimuat kembali setelah data dummy dibersihkan.
+
 ## [2.12.2] - 2026-12-04
 
 ### Diperbaiki

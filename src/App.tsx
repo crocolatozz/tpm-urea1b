@@ -121,9 +121,10 @@ function buildInitialKolaseContext(parsed: ParsedHashRoute): KolaseContextState 
 }
 
 interface AppHeaderNavProps {
-  headerWrapperRef: React.RefObject<HTMLDivElement | null>;
-  indicatorTrackRef: React.RefObject<HTMLDivElement | null>;
-  indicatorBarRef: React.RefObject<HTMLDivElement | null>;
+  wrapperRef: React.RefObject<HTMLDivElement | null>;
+  // Hanya untuk header melayang; header di dalam panel memakai indikator statis sesuai route
+  indicatorTrackRef?: React.RefObject<HTMLDivElement | null>;
+  indicatorBarRef?: React.RefObject<HTMLDivElement | null>;
   route: AppRoute;
   onOpenGuide: () => void;
   onNavigateJadwal: () => void;
@@ -131,7 +132,7 @@ interface AppHeaderNavProps {
 }
 
 const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
-  headerWrapperRef,
+  wrapperRef,
   indicatorTrackRef,
   indicatorBarRef,
   route,
@@ -140,8 +141,13 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
   onNavigateKolase,
 }) => (
   <div
-    ref={headerWrapperRef}
-    className="pointer-events-none absolute top-0 right-0 left-0 z-20 flex flex-col gap-3.5 pt-5 pb-3.5 will-change-transform"
+    ref={wrapperRef}
+    aria-hidden={indicatorBarRef ? true : undefined}
+    className={`flex flex-col gap-3.5 pt-5 pb-3.5 ${
+      indicatorBarRef
+        ? 'pointer-events-none invisible absolute top-0 right-0 left-0 z-20 will-change-transform'
+        : ''
+    }`}
   >
     <header className="flex flex-col items-center text-center">
       <h1 className="mb-1 flex items-center justify-center gap-2 text-[21px] font-bold tracking-tight text-white sm:text-[22px]">
@@ -210,7 +216,9 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
       >
         <div
           ref={indicatorBarRef}
-          className="h-full w-[calc(50%-0.3125rem)] rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)] will-change-transform sm:w-[calc(50%-0.375rem)]"
+          className={`h-full w-[calc(50%-0.3125rem)] rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)] sm:w-[calc(50%-0.375rem)] ${
+            indicatorBarRef ? 'will-change-transform' : route === 'kolase' ? 'ml-auto' : ''
+          }`}
         />
       </div>
     </nav>
@@ -257,15 +265,17 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<UnifiedToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  // Wadah dual-panel horizontal CSS Scroll-Snap + dua panel vertikal independen + header tunggal melayang
+  // Wadah dual-panel horizontal CSS Scroll-Snap + dua panel vertikal independen.
+  // Tiap panel punya header sendiri agar ikut scroll native; header melayang hanya tampil saat geser antar-panel
   const fadeContainerRef = useRef<HTMLDivElement | null>(null);
   const dualPanelRef = useRef<HTMLElement | null>(null);
   const jadwalPanelRef = useRef<HTMLElement | null>(null);
   const kolasePanelRef = useRef<HTMLElement | null>(null);
-  const jadwalInnerRef = useRef<HTMLDivElement | null>(null);
-  const kolaseInnerRef = useRef<HTMLDivElement | null>(null);
-  const headerWrapperRef = useRef<HTMLDivElement | null>(null);
-  const headerHeightRef = useRef<number>(0);
+  const jadwalHeaderRef = useRef<HTMLDivElement | null>(null);
+  const kolaseHeaderRef = useRef<HTMLDivElement | null>(null);
+  const floatingHeaderRef = useRef<HTMLDivElement | null>(null);
+  const isHeaderFloatingRef = useRef(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const indicatorTrackRef = useRef<HTMLDivElement | null>(null);
   const indicatorBarRef = useRef<HTMLDivElement | null>(null);
   const routeRef = useRef<AppRoute>(route);
@@ -512,37 +522,33 @@ export const App: React.FC = () => {
     bar.style.transform = `translate3d(${clamped * maxShift}px, 0, 0)`;
   }, []);
 
-  const syncHeaderTransform = useCallback(() => {
-    const header = headerWrapperRef.current;
+  const updateFloatingHeader = useCallback((forceFloating = false) => {
+    const header = floatingHeaderRef.current;
     const dual = dualPanelRef.current;
     const jadwal = jadwalPanelRef.current;
     const kolase = kolasePanelRef.current;
-    const headerHeight = headerHeightRef.current;
-    if (!header || !dual || !jadwal || !kolase || headerHeight <= 0) return;
+    if (!header || !dual || !jadwal || !kolase || dual.clientWidth <= 0) return;
 
-    const progress =
-      dual.clientWidth > 0 ? Math.min(1, Math.max(0, dual.scrollLeft / dual.clientWidth)) : 0;
-    const effectiveScroll = jadwal.scrollTop * (1 - progress) + kolase.scrollTop * progress;
-    const headerY = -Math.min(effectiveScroll, headerHeight);
-    header.style.transform = `translate3d(0, ${headerY}px, 0)`;
-    header.style.visibility = Math.abs(headerY) >= headerHeight - 0.5 ? 'hidden' : 'visible';
+    const progress = Math.min(1, Math.max(0, dual.scrollLeft / dual.clientWidth));
+    const distanceToSnap = Math.min(progress, 1 - progress) * dual.clientWidth;
+    const shouldFloat = forceFloating || distanceToSnap > 1;
+
+    if (shouldFloat) {
+      const effectiveScroll = jadwal.scrollTop * (1 - progress) + kolase.scrollTop * progress;
+      const headerY = -Math.min(effectiveScroll, header.offsetHeight);
+      header.style.transform = `translate3d(0, ${headerY}px, 0)`;
+    }
+    if (shouldFloat === isHeaderFloatingRef.current) return;
+    isHeaderFloatingRef.current = shouldFloat;
+    header.style.visibility = shouldFloat ? 'visible' : 'hidden';
+    [jadwalHeaderRef.current, kolaseHeaderRef.current].forEach((panelHeader) => {
+      if (panelHeader) panelHeader.style.visibility = shouldFloat ? 'hidden' : 'visible';
+    });
   }, []);
 
-  const measureAndApplyHeaderHeight = useCallback(() => {
-    const header = headerWrapperRef.current;
-    if (!header) return;
-    const nextHeight = Math.ceil(header.getBoundingClientRect().height);
-    if (nextHeight > 0) {
-      headerHeightRef.current = nextHeight;
-      if (jadwalInnerRef.current) {
-        jadwalInnerRef.current.style.paddingTop = `${nextHeight}px`;
-      }
-      if (kolaseInnerRef.current) {
-        kolaseInnerRef.current.style.paddingTop = `${nextHeight}px`;
-      }
-    }
-    syncHeaderTransform();
-  }, [syncHeaderTransform]);
+  const handlePanelVerticalScroll = useCallback(() => {
+    if (isHeaderFloatingRef.current) updateFloatingHeader();
+  }, [updateFloatingHeader]);
 
   const clearProgrammaticSlide = useCallback(() => {
     if (programmaticSlideRef.current.timerId !== null) {
@@ -573,7 +579,7 @@ export const App: React.FC = () => {
         currentContainer.scrollTo({ left: targetLeft, behavior });
         if (behavior !== 'smooth') {
           updateTabIndicator(target === 'kolase' ? 1 : 0);
-          syncHeaderTransform();
+          updateFloatingHeader();
         }
       };
 
@@ -583,7 +589,7 @@ export const App: React.FC = () => {
         runScroll();
       }
     },
-    [clearProgrammaticSlide, syncHeaderTransform, updateTabIndicator]
+    [clearProgrammaticSlide, updateFloatingHeader, updateTabIndicator]
   );
 
   // Pengaman Safari iOS bfcache: pastikan kontainer fade-in tidak pernah terjebak transparan saat dipulihkan dari history cache
@@ -628,42 +634,20 @@ export const App: React.FC = () => {
     return () => unsubscribe();
   }, [showToast]);
 
-  // Ukur tinggi header tunggal & posisikan panel awal sebelum paint, pantau via ResizeObserver
+  // Posisikan panel awal sebelum paint & jaga posisinya saat ukuran layar berubah
   useLayoutEffect(() => {
-    measureAndApplyHeaderHeight();
-    const container = dualPanelRef.current;
-    if (!container) return;
-    const isKolase = routeRef.current === 'kolase';
-    container.scrollLeft = isKolase ? container.clientWidth : 0;
-    updateTabIndicator(isKolase ? 1 : 0);
-    syncHeaderTransform();
-  }, [measureAndApplyHeaderHeight, syncHeaderTransform, updateTabIndicator]);
-
-  useEffect(() => {
-    const headerEl = headerWrapperRef.current;
-    let observer: ResizeObserver | null = null;
-    if (headerEl && typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => {
-        measureAndApplyHeaderHeight();
-      });
-      observer.observe(headerEl);
-    }
-
-    const handleResize = () => {
-      measureAndApplyHeaderHeight();
+    const alignPanel = () => {
       const container = dualPanelRef.current;
       if (!container) return;
       const isKolase = routeRef.current === 'kolase';
       container.scrollLeft = isKolase ? container.clientWidth : 0;
       updateTabIndicator(isKolase ? 1 : 0);
-      syncHeaderTransform();
+      updateFloatingHeader();
     };
-    window.addEventListener('resize', handleResize);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [measureAndApplyHeaderHeight, syncHeaderTransform, updateTabIndicator]);
+    alignPanel();
+    window.addEventListener('resize', alignPanel);
+    return () => window.removeEventListener('resize', alignPanel);
+  }, [updateFloatingHeader, updateTabIndicator]);
 
   // Pastikan posisi scrollLeft, indikator, & transform header tetap sinkron setelah kunci horizontal (modal/drag) dilepas
   useLayoutEffect(() => {
@@ -676,8 +660,8 @@ export const App: React.FC = () => {
       container.scrollLeft = expectedLeft;
     }
     updateTabIndicator(isKolase ? 1 : 0);
-    syncHeaderTransform();
-  }, [isDragLocked, isModalLocked, syncHeaderTransform, updateTabIndicator]);
+    updateFloatingHeader();
+  }, [isDragLocked, isModalLocked, updateFloatingHeader, updateTabIndicator]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -724,7 +708,7 @@ export const App: React.FC = () => {
 
     const progress = Math.min(1, Math.max(0, container.scrollLeft / width));
     updateTabIndicator(progress);
-    syncHeaderTransform();
+    updateFloatingHeader();
 
     const lockedTarget = programmaticSlideRef.current.target;
     if (lockedTarget) {
@@ -745,7 +729,36 @@ export const App: React.FC = () => {
         window.history.replaceState(null, '', targetHash);
       }
     }
-  }, [clearProgrammaticSlide, syncHeaderTransform, updateTabIndicator]);
+  }, [clearProgrammaticSlide, updateFloatingHeader, updateTabIndicator]);
+
+  const handlePanelTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      clearProgrammaticSlide();
+      const touch = e.touches[0];
+      swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+    },
+    [clearProgrammaticSlide]
+  );
+
+  // Munculkan header melayang sebelum panel mulai bergeser ke samping agar tidak terlihat melompat
+  const handlePanelTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      const start = swipeStartRef.current;
+      if (!start) return;
+      swipeStartRef.current = null;
+      if (isSwipeLockedRef.current) return;
+      const touch = e.touches[0];
+      if (Math.abs(touch.clientX - start.x) > Math.abs(touch.clientY - start.y)) {
+        updateFloatingHeader(true);
+      }
+    },
+    [updateFloatingHeader]
+  );
+
+  const handlePanelTouchEnd = useCallback(() => {
+    swipeStartRef.current = null;
+    updateFloatingHeader();
+  }, [updateFloatingHeader]);
 
   const navigateToJadwal = useCallback(() => {
     if (routeRef.current === 'jadwal') return;
@@ -929,9 +942,9 @@ export const App: React.FC = () => {
       }`}
     >
       <div ref={fadeContainerRef} className="app-fade-in relative min-h-0 w-full flex-1 overflow-hidden">
-        {/* 1 Header & 1 Tab Bar Tunggal Melayang (Tergulung GPU translate3d & Berinterpolasi Antar-Panel) */}
+        {/* Header melayang: hanya tampil selama geser antar-panel */}
         <AppHeaderNav
-          headerWrapperRef={headerWrapperRef}
+          wrapperRef={floatingHeaderRef}
           indicatorTrackRef={indicatorTrackRef}
           indicatorBarRef={indicatorBarRef}
           route={route}
@@ -944,18 +957,28 @@ export const App: React.FC = () => {
         <main
           ref={dualPanelRef}
           onScroll={handleDualPanelScroll}
-          onTouchStart={clearProgrammaticSlide}
+          onTouchStart={handlePanelTouchStart}
+          onTouchMove={handlePanelTouchMove}
+          onTouchEnd={handlePanelTouchEnd}
+          onTouchCancel={handlePanelTouchEnd}
           className={`no-scrollbar grid h-full w-full grid-flow-col grid-rows-1 auto-cols-[100%] snap-x snap-mandatory overflow-y-hidden overscroll-x-contain ${
             isModalLocked || isDragLocked ? 'overflow-x-hidden' : 'overflow-x-auto'
           }`}
         >
           <section
             ref={jadwalPanelRef}
-            onScroll={syncHeaderTransform}
+            onScroll={handlePanelVerticalScroll}
             aria-label="Panel Jadwal TPM"
             className="no-scrollbar h-full w-full snap-start snap-always overflow-y-auto overscroll-y-contain pb-[calc(16px+env(safe-area-inset-bottom))]"
           >
-            <div ref={jadwalInnerRef} className="flex flex-col gap-4">
+            <AppHeaderNav
+              wrapperRef={jadwalHeaderRef}
+              route="jadwal"
+              onOpenGuide={handleOpenGuide}
+              onNavigateJadwal={navigateToJadwal}
+              onNavigateKolase={navigateToKolase}
+            />
+            <div className="flex flex-col gap-4">
               <DashboardView
                 reportedLog={reportedLog}
                 onSelectShift={handleSelectShiftFromDashboard}
@@ -968,11 +991,18 @@ export const App: React.FC = () => {
 
           <section
             ref={kolasePanelRef}
-            onScroll={syncHeaderTransform}
+            onScroll={handlePanelVerticalScroll}
             aria-label="Panel Kolase Foto"
             className="no-scrollbar h-full w-full snap-start snap-always overflow-y-auto overscroll-y-contain pb-[calc(16px+env(safe-area-inset-bottom))]"
           >
-            <div ref={kolaseInnerRef} className="flex flex-col gap-4">
+            <AppHeaderNav
+              wrapperRef={kolaseHeaderRef}
+              route="kolase"
+              onOpenGuide={handleOpenGuide}
+              onNavigateJadwal={navigateToJadwal}
+              onNavigateKolase={navigateToKolase}
+            />
+            <div className="flex flex-col gap-4">
               <KolaseView
                 date={kolaseContext.date}
                 shift={kolaseContext.shift}

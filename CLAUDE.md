@@ -37,6 +37,7 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 
 ## UI & foto
 - Tema gelap slate (`#020617` latar). Input header kolase rata tengah di iOS dan Android.
+- Header/tab dirender 3x (`AppHeaderNav`): di dalam tiap panel agar scroll native, plus satu header melayang yang hanya tampil saat geser antar-tab. Jangan menggerakkan header lewat JavaScript saat scroll vertikal (bergetar).
 - Modal/toast dirender lewat `createPortal` ke `document.body`, dengan safe-area dan `useModalScrollLock`.
 - Input foto tetap `accept="image/*"` (selain itu Samsung Browser membuka File Manager). Jangan pakai `window.alert()`; pakai toast.
 - Pertahankan resize via `createImageBitmap` beserta fallback-nya, dan bersihkan canvas/object URL: 6 foto besar bisa menghabiskan RAM HP.

@@ -8,6 +8,10 @@ Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** di
 - **Draft Kolase Tersimpan Otomatis (`kolaseDraftStorage.ts`, `App.tsx`, `imageCollage.ts`):** Foto terpasang (termasuk hasil kamera langsung dan hasil crop/rotasi), keterangan kegiatan, tanggal, shift, dan Tag Equipment kini disimpan di HP (IndexedDB) setiap ada perubahan, lalu dipulihkan saat aplikasi dibuka lagi setelah ditutup paksa. Draft dihapus setelah laporan dikonfirmasi terkirim atau foto & keterangan dikosongkan.
 - **Panduan (`GuideModal.tsx`):** Menambahkan penjelasan penyimpanan otomatis.
 
+### Diperbaiki
+- **Scroll Lebih Mulus (`App.tsx`):** Header & tab kini berada di dalam tiap panel sehingga bergulir native bersama konten, tidak lagi disusulkan lewat JavaScript yang membuatnya bergetar saat scroll. Header melayang hanya dipakai selama geser antar-tab.
+- **Scroll dari Area Header (`App.tsx`):** Menggeser layar yang dimulai dari tombol tab atau Panduan kini ikut menggulirkan halaman.
+
 ### Diubah
 - **Developer Mode Dihapus (`App.tsx`, `DeveloperModeModal.tsx`, `KolaseView.tsx`, `DashboardView.tsx`, `useAppUpdater.ts`, `shiftReportSync.ts`):** Menghapus mode pengujian tersembunyi (ketuk ikon gear 5x) beserta data dummy, tes toast, dan simulasi update. Ikon gear kini hanya hiasan judul.
 

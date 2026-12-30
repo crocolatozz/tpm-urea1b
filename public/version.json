@@ -2,6 +2,7 @@
   "version": "2.13.0",
   "notes": [
     "Foto dan keterangan kolase kini tersimpan otomatis di HP, jadi tetap ada walau aplikasi ditutup sebelum laporan dikirim",
-    "Foto hasil kamera langsung dan hasil crop/rotasi ikut dipulihkan saat aplikasi dibuka lagi"
+    "Foto hasil kamera langsung dan hasil crop/rotasi ikut dipulihkan saat aplikasi dibuka lagi",
+    "Scroll halaman lebih mulus, termasuk saat digeser dari area tombol tab"
   ]
 }

@@ -6,10 +6,12 @@ Semua perubahan penting pada aplikasi **Dashboard & Kolase Foto TPM Urea 1B** di
 
 ### Ditambahkan
 - **Draft Kolase Tersimpan Otomatis (`kolaseDraftStorage.ts`, `App.tsx`, `imageCollage.ts`):** Foto terpasang (termasuk hasil kamera langsung dan hasil crop/rotasi), keterangan kegiatan, tanggal, shift, dan Tag Equipment kini disimpan di HP (IndexedDB) setiap ada perubahan, lalu dipulihkan saat aplikasi dibuka lagi setelah ditutup paksa. Draft dihapus setelah laporan dikonfirmasi terkirim atau foto & keterangan dikosongkan.
-- **Panduan (`GuideModal.tsx`):** Menambahkan penjelasan penyimpanan otomatis.
+- **Rotasi Bebas di Editor Foto (`PhotoEditorModal.tsx`, `photoRotation.ts`):** Foto bisa dimiringkan ke sudut berapa pun dengan memutar 2 jari atau lewat slider **Miring** (tombol 90° tetap ada). Foto otomatis diperbesar secukupnya agar tidak ada sudut kosong, dan cubit-zoom biasa tidak ikut memiringkan foto.
+- **Panduan (`GuideModal.tsx`):** Menambahkan penjelasan penyimpanan otomatis dan rotasi bebas.
 
 ### Diperbaiki
 - **Scroll Lebih Mulus (`App.tsx`):** Header & tab kini berada di dalam tiap panel sehingga bergulir native bersama konten, tidak lagi disusulkan lewat JavaScript yang membuatnya bergetar saat scroll. Header melayang hanya dipakai selama geser antar-tab.
+- **Ukuran Bingkai Editor Foto (`PhotoEditorModal.tsx`):** Bingkai crop tidak lagi tampil sekitar 6% lebih kecil dari area yang disimpan saat editor baru dibuka.
 - **Scroll dari Area Header (`App.tsx`):** Menggeser layar yang dimulai dari tombol tab atau Panduan kini ikut menggulirkan halaman.
 
 ### Diubah

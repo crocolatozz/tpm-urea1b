@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -23,19 +22,12 @@ import {
 
 const COLLECTION_NAME = 'shift_reports';
 
-let firestoreWriteBlocked = false;
+// `npm run dev` memakai database produksi, jadi tulis/hapus dimatikan di dev server
+const FIRESTORE_WRITE_DISABLED = import.meta.env.DEV;
 
 export interface SyncWriteResult {
   ok: boolean;
   errorMessage?: string;
-}
-
-export function setFirestoreWriteBlocked(blocked: boolean): void {
-  firestoreWriteBlocked = blocked;
-}
-
-export function isFirestoreWriteBlocked(): boolean {
-  return firestoreWriteBlocked;
 }
 
 function buildQueryFromCutoff() {
@@ -82,10 +74,6 @@ export function subscribeToShiftReports(
     (snapshot) => {
       const remoteEntries = extractEntriesFromDocs(snapshot.docs);
       const isAuthoritativeFromServer = !snapshot.metadata.fromCache;
-      // Saat Test Mode aktif, pertahankan integritas cache lokal tanpa menimpa data uji sementara
-      if (firestoreWriteBlocked) {
-        return;
-      }
       const merged = mergeRemoteReportedLog(remoteEntries, isAuthoritativeFromServer);
       onUpdate(merged);
     },
@@ -106,30 +94,12 @@ export function subscribeToShiftReports(
   return unsubscribe;
 }
 
-export async function reloadShiftReportsFromFirestore(): Promise<Record<string, ReportedLogEntry>> {
-  const localFallback = getReportedLog();
-  if (firestoreWriteBlocked) return localFallback;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return localFallback;
-  }
-
-  try {
-    const snapshot = await getDocs(buildQueryFromCutoff());
-    const remoteEntries = extractEntriesFromDocs(snapshot.docs);
-    const isAuthoritativeFromServer = !snapshot.metadata.fromCache;
-    return mergeRemoteReportedLog(remoteEntries, isAuthoritativeFromServer);
-  } catch (error) {
-    console.warn('Gagal menyegarkan data Firestore saat keluar Test Mode:', error);
-    return localFallback;
-  }
-}
-
 export async function publishShiftReport(
   dateStr: string,
   shift: ShiftName,
   area: string
 ): Promise<SyncWriteResult> {
-  if (firestoreWriteBlocked) return { ok: true };
+  if (FIRESTORE_WRITE_DISABLED) return { ok: true };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     return { ok: false, errorMessage: 'Format tanggal laporan tidak valid.' };
   }
@@ -182,7 +152,7 @@ export async function unpublishShiftReport(
   dateStr: string,
   shift: ShiftName
 ): Promise<SyncWriteResult> {
-  if (firestoreWriteBlocked) return { ok: true };
+  if (FIRESTORE_WRITE_DISABLED) return { ok: true };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     return { ok: false, errorMessage: 'Format tanggal laporan tidak valid.' };
   }

@@ -2,11 +2,10 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import {
   APP_VERSION,
-  buildExtremeDummyTag,
   ensureStorageVersionGuard,
+  formatDateIndo,
   getAreaForDateAndShift,
   getOperationalShiftInfo,
-  getReportedLog,
   loadSavedPreferences,
   savePreferences,
   type GridType,
@@ -15,10 +14,8 @@ import {
 } from './data/tpmData';
 import {
   collectSlotBlobUrls,
-  createSyntheticContrastFile,
   disposeSlotCanvases,
   freeSlotArray,
-  processAndResizeFile,
   type LoadedPhotoSlot,
 } from './utils/imageCollage';
 import { useNativeTouchGuard } from './hooks/useNativeTouchGuard';
@@ -31,18 +28,16 @@ import {
 } from './hooks/useAppUpdater';
 import {
   publishShiftReport,
-  reloadShiftReportsFromFirestore,
-  setFirestoreWriteBlocked,
   subscribeToShiftReports,
   unpublishShiftReport,
 } from './services/shiftReportSync';
+import { loadKolaseDraft, saveKolaseDraft } from './services/kolaseDraftStorage';
 import { DashboardView } from './components/DashboardView';
 import { KolaseView, type KolaseToastKind } from './components/KolaseView';
 import { GuideModal } from './components/GuideModal';
 import { ChangelogModal } from './components/ChangelogModal';
 import { IosInstallModal } from './components/IosInstallModal';
 import { ForceUpdateModal } from './components/ForceUpdateModal';
-import { DeveloperModeModal } from './components/DeveloperModeModal';
 import { OfflineBanner } from './components/OfflineBanner';
 import {
   IconAlertTriangle,
@@ -53,7 +48,6 @@ import {
   IconHelpCircle,
   IconLoader,
   IconSettings,
-  IconWrench,
   IconXCircle,
 } from './components/Icons';
 
@@ -76,12 +70,6 @@ interface UnifiedToastState {
   message: string;
   kind: KolaseToastKind;
 }
-
-const DEV_TEST_ROWS: [string, string, string] = [
-  'ABCDEFGHIJKLMnopqrstuvwxyz0123',
-  'NOPQRSTUVWXYZabcdefghijklm4567',
-  '0123456789 &/-().,:+!?@#%*=_<>',
-];
 
 function parseLocationToRouteState(): ParsedHashRoute {
   const hash = window.location.hash || '';
@@ -133,50 +121,37 @@ function buildInitialKolaseContext(parsed: ParsedHashRoute): KolaseContextState 
 }
 
 interface AppHeaderNavProps {
-  headerWrapperRef: React.RefObject<HTMLDivElement | null>;
-  indicatorTrackRef: React.RefObject<HTMLDivElement | null>;
-  indicatorBarRef: React.RefObject<HTMLDivElement | null>;
+  wrapperRef: React.RefObject<HTMLDivElement | null>;
+  // Hanya untuk header melayang; header di dalam panel memakai indikator statis sesuai route
+  indicatorTrackRef?: React.RefObject<HTMLDivElement | null>;
+  indicatorBarRef?: React.RefObject<HTMLDivElement | null>;
   route: AppRoute;
-  devModeActive: boolean;
-  onSettingsGearTap: () => void;
   onOpenGuide: () => void;
-  onOpenDevModal: () => void;
   onNavigateJadwal: () => void;
   onNavigateKolase: () => void;
 }
 
 const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
-  headerWrapperRef,
+  wrapperRef,
   indicatorTrackRef,
   indicatorBarRef,
   route,
-  devModeActive,
-  onSettingsGearTap,
   onOpenGuide,
-  onOpenDevModal,
   onNavigateJadwal,
   onNavigateKolase,
 }) => (
   <div
-    ref={headerWrapperRef}
-    className="pointer-events-none absolute top-0 right-0 left-0 z-20 flex flex-col gap-3.5 pt-5 pb-3.5 will-change-transform"
+    ref={wrapperRef}
+    aria-hidden={indicatorBarRef ? true : undefined}
+    className={`flex flex-col gap-3.5 pt-5 pb-3.5 ${
+      indicatorBarRef
+        ? 'pointer-events-none invisible absolute top-0 right-0 left-0 z-20 will-change-transform'
+        : ''
+    }`}
   >
     <header className="flex flex-col items-center text-center">
       <h1 className="mb-1 flex items-center justify-center gap-2 text-[21px] font-bold tracking-tight text-white sm:text-[22px]">
-        <button
-          type="button"
-          onPointerDown={onSettingsGearTap}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onSettingsGearTap();
-            }
-          }}
-          aria-label="Ikon Pengaturan Dashboard TPM"
-          className="pointer-events-auto inline-flex select-none touch-manipulation cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-sky-400 transition active:scale-90"
-        >
-          <IconSettings className="h-5 w-5" />
-        </button>
+        <IconSettings className="h-5 w-5 text-sky-400" />
         <span>Dashboard TPM Urea 1B</span>
       </h1>
       <p className="text-sm text-slate-300">Monitoring Jadwal &amp; Pembuatan Kolase Foto</p>
@@ -188,16 +163,6 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
         >
           <IconHelpCircle className="h-4 w-4" /> Panduan
         </button>
-        {devModeActive && (
-          <button
-            type="button"
-            onClick={onOpenDevModal}
-            className="pointer-events-auto inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-[7px] text-[11px] font-bold tracking-wider text-amber-400 transition hover:bg-amber-500/25 active:scale-95"
-          >
-            <IconWrench className="h-3 w-3" />
-            <span>TEST MODE</span>
-          </button>
-        )}
       </div>
     </header>
 
@@ -251,7 +216,9 @@ const AppHeaderNav: React.FC<AppHeaderNavProps> = React.memo(({
       >
         <div
           ref={indicatorBarRef}
-          className="h-full w-[calc(50%-0.3125rem)] rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)] will-change-transform sm:w-[calc(50%-0.375rem)]"
+          className={`h-full w-[calc(50%-0.3125rem)] rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.6)] sm:w-[calc(50%-0.375rem)] ${
+            indicatorBarRef ? 'will-change-transform' : route === 'kolase' ? 'ml-auto' : ''
+          }`}
         />
       </div>
     </nav>
@@ -276,18 +243,16 @@ export const App: React.FC = () => {
   const [rowCaptions, setRowCaptions] = useState<[string, string, string]>(['', '', '']);
   const [isReportSubmitted, setIsReportSubmitted] = useState<boolean>(false);
 
+  // Draft baru boleh disimpan setelah draft lama selesai dipulihkan, agar tidak tertimpa state kosong
+  const [isDraftReady, setIsDraftReady] = useState(false);
+  const draftSaveErrorShownRef = useRef(false);
+  const kolaseContextRef = useRef(kolaseContext);
+  kolaseContextRef.current = kolaseContext;
+
   const [guideOpen, setGuideOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [iosModalOpen, setIosModalOpen] = useState(false);
-  const [devModeActive, setDevModeActive] = useState(false);
-  const [devModalOpen, setDevModalOpen] = useState(false);
   const [isFadingOut, setIsFadingOut] = useState(false);
-
-  const gearTapCountRef = useRef(0);
-  const gearLastTapRef = useRef(0);
-  const devModeActiveRef = useRef(false);
-  const devFillRunIdRef = useRef(0);
-  const latestRealReportedLogRef = useRef<Record<string, ReportedLogEntry>>(getReportedLog());
 
   const activeBlobUrlsRef = useRef<Set<string>>(new Set());
   const pendingRevokeTimersRef = useRef<Set<number>>(new Set());
@@ -299,17 +264,18 @@ export const App: React.FC = () => {
 
   const [toast, setToast] = useState<UnifiedToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const testToastSeqTimersRef = useRef<number[]>([]);
 
-  // Wadah dual-panel horizontal CSS Scroll-Snap + dua panel vertikal independen + header tunggal melayang
+  // Wadah dual-panel horizontal CSS Scroll-Snap + dua panel vertikal independen.
+  // Tiap panel punya header sendiri agar ikut scroll native; header melayang hanya tampil saat geser antar-panel
   const fadeContainerRef = useRef<HTMLDivElement | null>(null);
   const dualPanelRef = useRef<HTMLElement | null>(null);
   const jadwalPanelRef = useRef<HTMLElement | null>(null);
   const kolasePanelRef = useRef<HTMLElement | null>(null);
-  const jadwalInnerRef = useRef<HTMLDivElement | null>(null);
-  const kolaseInnerRef = useRef<HTMLDivElement | null>(null);
-  const headerWrapperRef = useRef<HTMLDivElement | null>(null);
-  const headerHeightRef = useRef<number>(0);
+  const jadwalHeaderRef = useRef<HTMLDivElement | null>(null);
+  const kolaseHeaderRef = useRef<HTMLDivElement | null>(null);
+  const floatingHeaderRef = useRef<HTMLDivElement | null>(null);
+  const isHeaderFloatingRef = useRef(false);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const indicatorTrackRef = useRef<HTMLDivElement | null>(null);
   const indicatorBarRef = useRef<HTMLDivElement | null>(null);
   const routeRef = useRef<AppRoute>(route);
@@ -335,11 +301,6 @@ export const App: React.FC = () => {
       window.clearTimeout(toastTimerRef.current);
       toastTimerRef.current = null;
     }
-  }, []);
-
-  const clearTestToastSequence = useCallback(() => {
-    testToastSeqTimersRef.current.forEach((tid) => window.clearTimeout(tid));
-    testToastSeqTimersRef.current = [];
   }, []);
 
   const showToast = useCallback(
@@ -384,7 +345,6 @@ export const App: React.FC = () => {
     confirmUpdate,
     dismissUpdate,
     checkForUpdatesManual,
-    simulateUpdatePrompt,
   } = useAppUpdater({
     suppressPrompt: effectiveHasFilledPhotos,
     onBeforeReloadFadeOut: handleBeforeReloadFadeOut,
@@ -440,11 +400,94 @@ export const App: React.FC = () => {
     };
   }, [showToast]);
 
-  // Simpan preferensi grid hanya di luar Developer Mode
+  // Pulihkan foto & keterangan yang belum selesai; isian baru dari user selalu diutamakan
   useEffect(() => {
-    if (devModeActive) return;
+    let cancelled = false;
+    const initialContext = kolaseContextRef.current;
+    const restoreDraft = async () => {
+      const draft = await loadKolaseDraft().catch((error: unknown) => {
+        console.warn('Gagal memuat draft kolase:', error);
+        return null;
+      });
+      if (cancelled) {
+        freeSlotArray([...(draft?.before ?? []), ...(draft?.after ?? [])]);
+        return;
+      }
+      if (draft) {
+        const mergeSlots =
+          (saved: Array<LoadedPhotoSlot | null>) => (prev: Array<LoadedPhotoSlot | null>) =>
+            saved.map((slot, idx) => prev[idx] ?? slot);
+        setBeforeSlots(mergeSlots(draft.before));
+        setAfterSlots(mergeSlots(draft.after));
+        setRowCaptions((prev) => [
+          prev[0] || draft.captions[0],
+          prev[1] || draft.captions[1],
+          prev[2] || draft.captions[2],
+        ]);
+        setIsReportSubmitted(draft.submitted);
+        if (kolaseContextRef.current === initialContext) {
+          setKolaseContext({ date: draft.date, shift: draft.shift, area: draft.area });
+        }
+
+        const label = `${draft.area || '-'} • ${draft.shift} • ${formatDateIndo(draft.date)}`;
+        if (draft.failedPhotos > 0) {
+          showToast(
+            `Draft ${label} dipulihkan, tetapi ${draft.failedPhotos} foto gagal dimuat.`,
+            'error',
+            6000
+          );
+        } else if (draft.submitted) {
+          showToast(
+            `Kolase ${label} sudah pernah dikirim. Reset foto & keterangan bila sudah selesai.`,
+            'warning',
+            6000
+          );
+        } else {
+          showToast(`Draft kolase ${label} dipulihkan.`, 'success', 4500);
+        }
+      }
+      setIsDraftReady(true);
+    };
+    void restoreDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  // Simpan draft setiap ada perubahan (tanpa jeda) karena aplikasi bisa ditutup paksa kapan saja
+  useEffect(() => {
+    if (!isDraftReady) return;
+    saveKolaseDraft(
+      {
+        ...kolaseContext,
+        captions: rowCaptions,
+        submitted: isReportSubmitted,
+        before: beforeSlots,
+        after: afterSlots,
+      },
+      () => {
+        if (draftSaveErrorShownRef.current) return;
+        draftSaveErrorShownRef.current = true;
+        showToast(
+          'Draft gagal disimpan di HP ini. Jangan tutup aplikasi sebelum laporan dikirim.',
+          'error',
+          6000
+        );
+      }
+    );
+  }, [
+    afterSlots,
+    beforeSlots,
+    isDraftReady,
+    isReportSubmitted,
+    kolaseContext,
+    rowCaptions,
+    showToast,
+  ]);
+
+  useEffect(() => {
     savePreferences({ grid: kolaseGridType });
-  }, [devModeActive, kolaseGridType]);
+  }, [kolaseGridType]);
 
   // Post-commit ObjectURL cleanup di level App.tsx: tidak pernah mencabut URL aktif saat pindah tab
   useEffect(() => {
@@ -479,37 +522,33 @@ export const App: React.FC = () => {
     bar.style.transform = `translate3d(${clamped * maxShift}px, 0, 0)`;
   }, []);
 
-  const syncHeaderTransform = useCallback(() => {
-    const header = headerWrapperRef.current;
+  const updateFloatingHeader = useCallback((forceFloating = false) => {
+    const header = floatingHeaderRef.current;
     const dual = dualPanelRef.current;
     const jadwal = jadwalPanelRef.current;
     const kolase = kolasePanelRef.current;
-    const headerHeight = headerHeightRef.current;
-    if (!header || !dual || !jadwal || !kolase || headerHeight <= 0) return;
+    if (!header || !dual || !jadwal || !kolase || dual.clientWidth <= 0) return;
 
-    const progress =
-      dual.clientWidth > 0 ? Math.min(1, Math.max(0, dual.scrollLeft / dual.clientWidth)) : 0;
-    const effectiveScroll = jadwal.scrollTop * (1 - progress) + kolase.scrollTop * progress;
-    const headerY = -Math.min(effectiveScroll, headerHeight);
-    header.style.transform = `translate3d(0, ${headerY}px, 0)`;
-    header.style.visibility = Math.abs(headerY) >= headerHeight - 0.5 ? 'hidden' : 'visible';
+    const progress = Math.min(1, Math.max(0, dual.scrollLeft / dual.clientWidth));
+    const distanceToSnap = Math.min(progress, 1 - progress) * dual.clientWidth;
+    const shouldFloat = forceFloating || distanceToSnap > 1;
+
+    if (shouldFloat) {
+      const effectiveScroll = jadwal.scrollTop * (1 - progress) + kolase.scrollTop * progress;
+      const headerY = -Math.min(effectiveScroll, header.offsetHeight);
+      header.style.transform = `translate3d(0, ${headerY}px, 0)`;
+    }
+    if (shouldFloat === isHeaderFloatingRef.current) return;
+    isHeaderFloatingRef.current = shouldFloat;
+    header.style.visibility = shouldFloat ? 'visible' : 'hidden';
+    [jadwalHeaderRef.current, kolaseHeaderRef.current].forEach((panelHeader) => {
+      if (panelHeader) panelHeader.style.visibility = shouldFloat ? 'hidden' : 'visible';
+    });
   }, []);
 
-  const measureAndApplyHeaderHeight = useCallback(() => {
-    const header = headerWrapperRef.current;
-    if (!header) return;
-    const nextHeight = Math.ceil(header.getBoundingClientRect().height);
-    if (nextHeight > 0) {
-      headerHeightRef.current = nextHeight;
-      if (jadwalInnerRef.current) {
-        jadwalInnerRef.current.style.paddingTop = `${nextHeight}px`;
-      }
-      if (kolaseInnerRef.current) {
-        kolaseInnerRef.current.style.paddingTop = `${nextHeight}px`;
-      }
-    }
-    syncHeaderTransform();
-  }, [syncHeaderTransform]);
+  const handlePanelVerticalScroll = useCallback(() => {
+    if (isHeaderFloatingRef.current) updateFloatingHeader();
+  }, [updateFloatingHeader]);
 
   const clearProgrammaticSlide = useCallback(() => {
     if (programmaticSlideRef.current.timerId !== null) {
@@ -540,7 +579,7 @@ export const App: React.FC = () => {
         currentContainer.scrollTo({ left: targetLeft, behavior });
         if (behavior !== 'smooth') {
           updateTabIndicator(target === 'kolase' ? 1 : 0);
-          syncHeaderTransform();
+          updateFloatingHeader();
         }
       };
 
@@ -550,7 +589,7 @@ export const App: React.FC = () => {
         runScroll();
       }
     },
-    [clearProgrammaticSlide, syncHeaderTransform, updateTabIndicator]
+    [clearProgrammaticSlide, updateFloatingHeader, updateTabIndicator]
   );
 
   // Pengaman Safari iOS bfcache: pastikan kontainer fade-in tidak pernah terjebak transparan saat dipulihkan dari history cache
@@ -569,10 +608,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     ensureStorageVersionGuard();
     return () => {
-      setFirestoreWriteBlocked(false);
       clearProgrammaticSlide();
       clearToastTimer();
-      clearTestToastSequence();
       pendingRevokeTimersRef.current.forEach((tid) => window.clearTimeout(tid));
       pendingRevokeTimersRef.current.clear();
       activeBlobUrlsRef.current.forEach((url) => {
@@ -586,62 +623,31 @@ export const App: React.FC = () => {
       slotsCleanupRef.current.before.forEach(disposeSlotCanvases);
       slotsCleanupRef.current.after.forEach(disposeSlotCanvases);
     };
-  }, [clearProgrammaticSlide, clearTestToastSequence, clearToastTimer]);
+  }, [clearProgrammaticSlide, clearToastTimer]);
 
   // Real-time Firestore + localStorage sync for reported shift badges
   useEffect(() => {
     const unsubscribe = subscribeToShiftReports(
-      (merged) => {
-        latestRealReportedLogRef.current = merged;
-        if (!devModeActiveRef.current) {
-          setReportedLog(merged);
-        }
-      },
-      (errMessage) => {
-        if (!devModeActiveRef.current) {
-          showToast(errMessage, 'error');
-        }
-      }
+      (merged) => setReportedLog(merged),
+      (errMessage) => showToast(errMessage, 'error')
     );
     return () => unsubscribe();
   }, [showToast]);
 
-  // Ukur tinggi header tunggal & posisikan panel awal sebelum paint, pantau via ResizeObserver
+  // Posisikan panel awal sebelum paint & jaga posisinya saat ukuran layar berubah
   useLayoutEffect(() => {
-    measureAndApplyHeaderHeight();
-    const container = dualPanelRef.current;
-    if (!container) return;
-    const isKolase = routeRef.current === 'kolase';
-    container.scrollLeft = isKolase ? container.clientWidth : 0;
-    updateTabIndicator(isKolase ? 1 : 0);
-    syncHeaderTransform();
-  }, [measureAndApplyHeaderHeight, syncHeaderTransform, updateTabIndicator]);
-
-  useEffect(() => {
-    const headerEl = headerWrapperRef.current;
-    let observer: ResizeObserver | null = null;
-    if (headerEl && typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => {
-        measureAndApplyHeaderHeight();
-      });
-      observer.observe(headerEl);
-    }
-
-    const handleResize = () => {
-      measureAndApplyHeaderHeight();
+    const alignPanel = () => {
       const container = dualPanelRef.current;
       if (!container) return;
       const isKolase = routeRef.current === 'kolase';
       container.scrollLeft = isKolase ? container.clientWidth : 0;
       updateTabIndicator(isKolase ? 1 : 0);
-      syncHeaderTransform();
+      updateFloatingHeader();
     };
-    window.addEventListener('resize', handleResize);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [measureAndApplyHeaderHeight, syncHeaderTransform, updateTabIndicator]);
+    alignPanel();
+    window.addEventListener('resize', alignPanel);
+    return () => window.removeEventListener('resize', alignPanel);
+  }, [updateFloatingHeader, updateTabIndicator]);
 
   // Pastikan posisi scrollLeft, indikator, & transform header tetap sinkron setelah kunci horizontal (modal/drag) dilepas
   useLayoutEffect(() => {
@@ -654,8 +660,8 @@ export const App: React.FC = () => {
       container.scrollLeft = expectedLeft;
     }
     updateTabIndicator(isKolase ? 1 : 0);
-    syncHeaderTransform();
-  }, [isDragLocked, isModalLocked, syncHeaderTransform, updateTabIndicator]);
+    updateFloatingHeader();
+  }, [isDragLocked, isModalLocked, updateFloatingHeader, updateTabIndicator]);
 
   useEffect(() => {
     const handleHashChange = () => {
@@ -702,7 +708,7 @@ export const App: React.FC = () => {
 
     const progress = Math.min(1, Math.max(0, container.scrollLeft / width));
     updateTabIndicator(progress);
-    syncHeaderTransform();
+    updateFloatingHeader();
 
     const lockedTarget = programmaticSlideRef.current.target;
     if (lockedTarget) {
@@ -723,7 +729,36 @@ export const App: React.FC = () => {
         window.history.replaceState(null, '', targetHash);
       }
     }
-  }, [clearProgrammaticSlide, syncHeaderTransform, updateTabIndicator]);
+  }, [clearProgrammaticSlide, updateFloatingHeader, updateTabIndicator]);
+
+  const handlePanelTouchStart = useCallback(
+    (e: React.TouchEvent) => {
+      clearProgrammaticSlide();
+      const touch = e.touches[0];
+      swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+    },
+    [clearProgrammaticSlide]
+  );
+
+  // Munculkan header melayang sebelum panel mulai bergeser ke samping agar tidak terlihat melompat
+  const handlePanelTouchMove = useCallback(
+    (e: React.TouchEvent) => {
+      const start = swipeStartRef.current;
+      if (!start) return;
+      swipeStartRef.current = null;
+      if (isSwipeLockedRef.current) return;
+      const touch = e.touches[0];
+      if (Math.abs(touch.clientX - start.x) > Math.abs(touch.clientY - start.y)) {
+        updateFloatingHeader(true);
+      }
+    },
+    [updateFloatingHeader]
+  );
+
+  const handlePanelTouchEnd = useCallback(() => {
+    swipeStartRef.current = null;
+    updateFloatingHeader();
+  }, [updateFloatingHeader]);
 
   const navigateToJadwal = useCallback(() => {
     if (routeRef.current === 'jadwal') return;
@@ -777,25 +812,19 @@ export const App: React.FC = () => {
     setGuideOpen(true);
   }, []);
 
-  const handleOpenDevModal = useCallback(() => {
-    setDevModalOpen(true);
-  }, []);
-
   const handleReportSubmitted = useCallback(
     async (dateStr: string, shift: ShiftName, area: string) => {
-      // Optimistic local React state update (Firestore & localStorage diblokir penuh saat Test Mode aktif)
+      // Optimistic local React state update
       setReportedLog((prev) => ({
         ...prev,
         [`${dateStr}_${shift}`]: { area: area || '-', ts: Date.now() },
       }));
-      if (!devModeActive) {
-        const res = await publishShiftReport(dateStr, shift, area);
-        if (!res.ok && res.errorMessage) {
-          showToast(res.errorMessage, 'error');
-        }
+      const res = await publishShiftReport(dateStr, shift, area);
+      if (!res.ok && res.errorMessage) {
+        showToast(res.errorMessage, 'error');
       }
     },
-    [devModeActive, showToast]
+    [showToast]
   );
 
   const handleReportUndo = useCallback(
@@ -807,18 +836,16 @@ export const App: React.FC = () => {
         delete next[key];
         return next;
       });
-      if (!devModeActive) {
-        const res = await unpublishShiftReport(dateStr, shift);
-        if (!res.ok) {
-          if (res.errorMessage) {
-            showToast(res.errorMessage, 'error');
-          }
-          return false;
+      const res = await unpublishShiftReport(dateStr, shift);
+      if (!res.ok) {
+        if (res.errorMessage) {
+          showToast(res.errorMessage, 'error');
         }
+        return false;
       }
       return true;
     },
-    [devModeActive, showToast]
+    [showToast]
   );
 
   const handleReportRestore = useCallback(
@@ -831,14 +858,12 @@ export const App: React.FC = () => {
         ...prev,
         [`${dateStr}_${shift}`]: previousEntry,
       }));
-      if (!devModeActive) {
-        const res = await publishShiftReport(dateStr, shift, previousEntry.area);
-        if (!res.ok && res.errorMessage) {
-          showToast(res.errorMessage, 'error');
-        }
+      const res = await publishShiftReport(dateStr, shift, previousEntry.area);
+      if (!res.ok && res.errorMessage) {
+        showToast(res.errorMessage, 'error');
       }
     },
-    [devModeActive, handleReportUndo, showToast]
+    [handleReportUndo, showToast]
   );
 
   const handleKolaseDateChange = useCallback((newDate: string) => {
@@ -883,124 +908,6 @@ export const App: React.FC = () => {
     }
   }, [checkForUpdatesManual, showToast]);
 
-  const handleSettingsGearTap = useCallback(() => {
-    const now = Date.now();
-    if (now - gearLastTapRef.current > 3000) {
-      gearTapCountRef.current = 0;
-    }
-    gearLastTapRef.current = now;
-    gearTapCountRef.current += 1;
-
-    if (gearTapCountRef.current >= 5) {
-      gearTapCountRef.current = 0;
-      setFirestoreWriteBlocked(true);
-      devModeActiveRef.current = true;
-      setDevModeActive(true);
-      setDevModalOpen(true);
-    }
-  }, []);
-
-  const handleDevAutoFill = useCallback(async () => {
-    const runId = ++devFillRunIdRef.current;
-    const extremeTag = buildExtremeDummyTag();
-    const op = getOperationalShiftInfo();
-    setDevModalOpen(false);
-    setKolaseGridType('2x3');
-    setRowCaptions([...DEV_TEST_ROWS]);
-    navigateToKolase({
-      date: op.dateStr,
-      shift: op.shift,
-      area: extremeTag,
-    });
-
-    const specs = [
-      { color: '#F8FAFC', striped: false },
-      { color: '#090D16', striped: false },
-      { color: '#EAB308', striped: false },
-      { color: '#64748B', striped: false },
-      { color: '#0284C7', striped: false },
-      { color: '#0F172A', striped: true },
-    ];
-
-    const loaded = await Promise.all(
-      specs.map(async (spec, idx) => {
-        const file = await createSyntheticContrastFile(idx, spec.color, spec.striped);
-        if (!file) return null;
-        return await processAndResizeFile(file);
-      })
-    );
-
-    if (runId !== devFillRunIdRef.current || !devModeActiveRef.current) {
-      freeSlotArray(loaded);
-      return;
-    }
-
-    const prevBefore = slotsCleanupRef.current.before;
-    const prevAfter = slotsCleanupRef.current.after;
-    setBeforeSlots([loaded[0] ?? null, loaded[2] ?? null, loaded[4] ?? null]);
-    setAfterSlots([loaded[1] ?? null, loaded[3] ?? null, loaded[5] ?? null]);
-    prevBefore.forEach(disposeSlotCanvases);
-    prevAfter.forEach(disposeSlotCanvases);
-    setIsReportSubmitted(false);
-  }, [navigateToKolase]);
-
-  const handleDevTestToasts = useCallback(() => {
-    clearTestToastSequence();
-    setDevModalOpen(false);
-    showToast('Tes Toast Peringatan: Data belum lengkap.', 'warning', 1500);
-    const errTimer = window.setTimeout(() => {
-      showToast('Tes Toast Error: Gagal memproses atau sinkronisasi data.', 'error', 1500);
-    }, 1600);
-    const okTimer = window.setTimeout(() => {
-      showToast('Tes Toast Sukses: Operasi berhasil dijalankan.', 'success', 2200);
-    }, 3200);
-    testToastSeqTimersRef.current = [errTimer, okTimer];
-  }, [clearTestToastSequence, showToast]);
-
-  const handleDevSimulateUpdate = useCallback(() => {
-    setDevModalOpen(false);
-    simulateUpdatePrompt();
-  }, [simulateUpdatePrompt]);
-
-  const handleDevCleanupAndExit = useCallback(() => {
-    devFillRunIdRef.current += 1;
-    clearTestToastSequence();
-
-    const prevBefore = slotsCleanupRef.current.before;
-    const prevAfter = slotsCleanupRef.current.after;
-    setBeforeSlots([]);
-    setAfterSlots([]);
-    prevBefore.forEach(disposeSlotCanvases);
-    prevAfter.forEach(disposeSlotCanvases);
-    setRowCaptions(['', '', '']);
-    setIsReportSubmitted(false);
-
-    // Wajib kembalikan Tanggal, Shift, Tag Equipment & Locked ke jadwal shift aktif saat ini
-    const op = getOperationalShiftInfo();
-    const activeArea = getAreaForDateAndShift(op.dateStr, op.shift);
-    setKolaseContext({
-      date: op.dateStr,
-      shift: op.shift,
-      area: activeArea,
-    });
-    setKolaseSelectionKey((k) => k + 1);
-
-    devModeActiveRef.current = false;
-    setDevModeActive(false);
-    setDevModalOpen(false);
-    setFirestoreWriteBlocked(false);
-
-    // Hapus semua centang simulasi & pulihkan status real dari cache, lalu muat ulang data asli Firestore tanpa refresh halaman
-    setReportedLog({ ...latestRealReportedLogRef.current });
-    void reloadShiftReportsFromFirestore().then((freshLog) => {
-      latestRealReportedLogRef.current = freshLog;
-      if (!devModeActiveRef.current) {
-        setReportedLog(freshLog);
-      }
-    });
-    showToast('Data dummy dibersihkan & jadwal shift aktif dipulihkan.', 'success', 2500);
-  }, [clearTestToastSequence, showToast]);
-
   const renderPanelFooter = () => (
     <footer className="mt-1 flex w-full flex-col items-center gap-3 pt-2 text-center">
       {showInstallButton && (
@@ -1035,16 +942,13 @@ export const App: React.FC = () => {
       }`}
     >
       <div ref={fadeContainerRef} className="app-fade-in relative min-h-0 w-full flex-1 overflow-hidden">
-        {/* 1 Header & 1 Tab Bar Tunggal Melayang (Tergulung GPU translate3d & Berinterpolasi Antar-Panel) */}
+        {/* Header melayang: hanya tampil selama geser antar-panel */}
         <AppHeaderNav
-          headerWrapperRef={headerWrapperRef}
+          wrapperRef={floatingHeaderRef}
           indicatorTrackRef={indicatorTrackRef}
           indicatorBarRef={indicatorBarRef}
           route={route}
-          devModeActive={devModeActive}
-          onSettingsGearTap={handleSettingsGearTap}
           onOpenGuide={handleOpenGuide}
-          onOpenDevModal={handleOpenDevModal}
           onNavigateJadwal={navigateToJadwal}
           onNavigateKolase={navigateToKolase}
         />
@@ -1053,21 +957,30 @@ export const App: React.FC = () => {
         <main
           ref={dualPanelRef}
           onScroll={handleDualPanelScroll}
-          onTouchStart={clearProgrammaticSlide}
+          onTouchStart={handlePanelTouchStart}
+          onTouchMove={handlePanelTouchMove}
+          onTouchEnd={handlePanelTouchEnd}
+          onTouchCancel={handlePanelTouchEnd}
           className={`no-scrollbar grid h-full w-full grid-flow-col grid-rows-1 auto-cols-[100%] snap-x snap-mandatory overflow-y-hidden overscroll-x-contain ${
             isModalLocked || isDragLocked ? 'overflow-x-hidden' : 'overflow-x-auto'
           }`}
         >
           <section
             ref={jadwalPanelRef}
-            onScroll={syncHeaderTransform}
+            onScroll={handlePanelVerticalScroll}
             aria-label="Panel Jadwal TPM"
             className="no-scrollbar h-full w-full snap-start snap-always overflow-y-auto overscroll-y-contain pb-[calc(16px+env(safe-area-inset-bottom))]"
           >
-            <div ref={jadwalInnerRef} className="flex flex-col gap-4">
+            <AppHeaderNav
+              wrapperRef={jadwalHeaderRef}
+              route="jadwal"
+              onOpenGuide={handleOpenGuide}
+              onNavigateJadwal={navigateToJadwal}
+              onNavigateKolase={navigateToKolase}
+            />
+            <div className="flex flex-col gap-4">
               <DashboardView
                 reportedLog={reportedLog}
-                devModeActive={devModeActive}
                 onSelectShift={handleSelectShiftFromDashboard}
                 onUndoReport={handleReportUndo}
                 onShowToast={showToast}
@@ -1078,18 +991,24 @@ export const App: React.FC = () => {
 
           <section
             ref={kolasePanelRef}
-            onScroll={syncHeaderTransform}
+            onScroll={handlePanelVerticalScroll}
             aria-label="Panel Kolase Foto"
             className="no-scrollbar h-full w-full snap-start snap-always overflow-y-auto overscroll-y-contain pb-[calc(16px+env(safe-area-inset-bottom))]"
           >
-            <div ref={kolaseInnerRef} className="flex flex-col gap-4">
+            <AppHeaderNav
+              wrapperRef={kolaseHeaderRef}
+              route="kolase"
+              onOpenGuide={handleOpenGuide}
+              onNavigateJadwal={navigateToJadwal}
+              onNavigateKolase={navigateToKolase}
+            />
+            <div className="flex flex-col gap-4">
               <KolaseView
                 date={kolaseContext.date}
                 shift={kolaseContext.shift}
                 area={kolaseContext.area}
                 selectionKey={kolaseSelectionKey}
                 reportedLog={reportedLog}
-                devModeActive={devModeActive}
                 gridType={kolaseGridType}
                 beforeSlots={beforeSlots}
                 afterSlots={afterSlots}
@@ -1128,14 +1047,6 @@ export const App: React.FC = () => {
         errorMsg={errorMsg}
         onConfirm={confirmUpdate}
         onDismiss={dismissUpdate}
-      />
-      <DeveloperModeModal
-        isOpen={devModalOpen}
-        onClose={() => setDevModalOpen(false)}
-        onAutoFillExtreme={() => void handleDevAutoFill()}
-        onTestToasts={handleDevTestToasts}
-        onSimulatePwaUpdate={handleDevSimulateUpdate}
-        onCleanupAndExit={handleDevCleanupAndExit}
       />
       <OfflineBanner />
 

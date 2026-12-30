@@ -53,7 +53,6 @@ interface KolaseViewProps {
   area: string;
   selectionKey: number;
   reportedLog: Record<string, ReportedLogEntry>;
-  devModeActive?: boolean;
   gridType: GridType;
   beforeSlots: Array<LoadedPhotoSlot | null>;
   afterSlots: Array<LoadedPhotoSlot | null>;
@@ -145,7 +144,6 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
   area,
   selectionKey,
   reportedLog,
-  devModeActive = false,
   gridType,
   beforeSlots,
   afterSlots,
@@ -213,7 +211,6 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
   const editorSessionIdRef = useRef(0);
   const fileQueueRunIdRef = useRef(0);
   const isMountedRef = useRef(true);
-  const prevDevModeRef = useRef(devModeActive);
 
   const slotElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
   const ghostCardRef = useRef<HTMLDivElement | null>(null);
@@ -299,32 +296,6 @@ export const KolaseView: React.FC<KolaseViewProps> = ({
     setActiveConfirm(null);
     cancelSlotDrag();
   }, [cancelSlotDrag, selectionKey]);
-
-  // Bersihkan modal transient lokal, antrean foto, & kunci kembali Data Laporan saat keluar dari Developer Mode
-  useEffect(() => {
-    if (prevDevModeRef.current && !devModeActive) {
-      fileQueueRunIdRef.current += 1;
-      editorSessionIdRef.current += 1;
-      cancelSlotDrag();
-      setLoadingSlotKeys(new Set());
-      setIsPickingFile(false);
-      setIsReplacingInEditor(false);
-      setIsDataLocked(true);
-      setShiftMenuOpen(false);
-      if (editingDraftSlotRef.current) {
-        freeSingleSlot(editingDraftSlotRef.current);
-        editingDraftSlotRef.current = null;
-      }
-      setEditingDraftSlot(null);
-      editingTargetRef.current = null;
-      setEditingTarget(null);
-      setPostSendModal(null);
-      setActiveConfirm(null);
-      onDismissLoadingToast();
-      if (slotPickerRef.current) slotPickerRef.current.value = '';
-    }
-    prevDevModeRef.current = devModeActive;
-  }, [cancelSlotDrag, devModeActive, onDismissLoadingToast]);
 
   // Keep refs to slots for async duplicate checks & swaps
   const slotsCleanupRef = useRef<{

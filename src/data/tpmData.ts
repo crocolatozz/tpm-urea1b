@@ -1,5 +1,5 @@
-export const APP_VERSION = '2.12.2';
-export const STORAGE_VERSION = '2.12.2';
+export const APP_VERSION = '2.13.0';
+export const STORAGE_VERSION = '2.13.0';
 
 export type ShiftName = 'PAGI' | 'SORE' | 'MALAM';
 export type GridType = '2x1' | '2x2' | '2x3';
@@ -45,10 +45,6 @@ export const masterTPMUrea1B: Record<number, DayRotation> = {
   14: { PAGI: 'GA101A OIL', SORE: 'GA101B OIL', MALAM: 'GA801 & GA803' },
   15: { PAGI: 'GA102A OIL', SORE: 'GA102B OIL', MALAM: 'FLARE' },
 };
-
-export function buildExtremeDummyTag(): string {
-  return 'TEST-TAG-9999';
-}
 
 export const SHIFT_TIME_RANGES: Record<ShiftName, string> = {
   PAGI: '07:00 – 15:00',

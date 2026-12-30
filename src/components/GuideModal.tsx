@@ -210,7 +210,8 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
                   <strong className="inline-flex items-center gap-1 text-white">
                     <IconRotateCw className="h-3.5 w-3.5 text-sky-400" /> 90°
                   </strong>
-                  , atau{' '}
+                  , miringkan bebas dengan <strong className="text-white">putaran 2 jari</strong>,
+                  atau{' '}
                   <strong className="inline-flex items-center gap-1 text-white">
                     <IconImageSwap className="h-3.5 w-3.5 text-sky-400" /> Ganti Foto
                   </strong>
@@ -224,6 +225,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({ isOpen, onClose }) => {
                   </strong>{' '}
                   untuk otomatis menandai jadwal terkait dengan{' '}
                   <ReportedBadge size="sm" className="align-[-0.25em]" />.
+                </li>
+                <li>
+                  Foto &amp; keterangan <strong className="text-white">tersimpan otomatis</strong> di
+                  HP ini, jadi tetap ada walau aplikasi tertutup sebelum laporan dikirim.
                 </li>
                 <li>
                   Setelah proses kirim selesai, konfirmasi akan muncul: pilih{' '}

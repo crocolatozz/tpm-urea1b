@@ -12,15 +12,17 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 
 ## Bahaya
 - **Push ke `main` = langsung deploy ke GitHub Pages** yang dipakai operator. Kerja di branch; merge hanya jika diminta.
-- **`npm run dev` memakai Firestore produksi.** Kirim/reset laporan saat mengetes akan mengubah data asli. Sebelum menguji alur itu, aktifkan Developer Mode (tap ikon gear 5x dalam jeda < 3 detik) yang memblokir tulis ke Firestore.
+- **Firestore yang dipakai selalu produksi.** Di `npm run dev` tulis/hapus dimatikan otomatis (`FIRESTORE_WRITE_DISABLED` di `shiftReportSync.ts`), tetapi `npm run preview` dan hasil build tetap menulis data asli: blokir jaringan Firestore saat menguji kirim/reset laporan di sana.
 - `firestore.rules` tidak ikut ter-deploy oleh workflow; perubahannya harus dipasang manual di Firebase.
 - Repo ini publik: jangan commit secret atau data internal pabrik.
 
 ## Peta kode
-- `src/App.tsx`: shell, tab, footer, Developer Mode, sinkron laporan
+- `src/App.tsx`: shell, tab, footer, sinkron laporan
 - `src/components/DashboardView.tsx`: jadwal; `KolaseView.tsx`: kolase, picker, kirim WhatsApp
 - `src/data/tpmData.ts`: rotasi 15 hari, logika shift/tanggal, localStorage, `APP_VERSION`
 - `src/utils/imageCollage.ts`: resize foto, HEIC, render canvas. Preview di `KolaseView` harus tetap identik dengan hasil export canvas
+- `src/utils/photoRotation.ts`: geometri rotasi bebas editor; `editParams.zoom` relatif terhadap zoom minimum yang menutup bingkai
+- `src/services/kolaseDraftStorage.ts`: draft kolase (foto + keterangan) di IndexedDB, dipulihkan saat cold start
 - `src/services/shiftReportSync.ts`: baca/tulis Firestore; `src/hooks/useAppUpdater.ts`: update PWA
 
 ## Versi & changelog
@@ -36,6 +38,7 @@ Stack: React 19, TypeScript, Vite, Tailwind 4, Firestore. UI, changelog, dan kom
 
 ## UI & foto
 - Tema gelap slate (`#020617` latar). Input header kolase rata tengah di iOS dan Android.
+- Header/tab dirender 3x (`AppHeaderNav`): di dalam tiap panel agar scroll native, plus satu header melayang yang hanya tampil saat geser antar-tab. Jangan menggerakkan header lewat JavaScript saat scroll vertikal (bergetar).
 - Modal/toast dirender lewat `createPortal` ke `document.body`, dengan safe-area dan `useModalScrollLock`.
 - Input foto tetap `accept="image/*"` (selain itu Samsung Browser membuka File Manager). Jangan pakai `window.alert()`; pakai toast.
 - Pertahankan resize via `createImageBitmap` beserta fallback-nya, dan bersihkan canvas/object URL: 6 foto besar bisa menghabiskan RAM HP.

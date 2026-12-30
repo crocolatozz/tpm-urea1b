@@ -1,7 +1,9 @@
 {
-  "version": "2.12.2",
+  "version": "2.13.0",
   "notes": [
-    "Memperbaiki alur Ganti Foto di dalam modal editor foto agar modal tetap terbuka dan langsung memuat foto baru untuk diatur zoom, rotasi, dan posisinya sebelum Simpan/Batal",
-    "Menambahkan pembersihan otomatis canvas & object URL draft foto lama secara aman tanpa kebocoran memori"
+    "Foto dan keterangan kolase kini tersimpan otomatis di HP, jadi tetap ada walau aplikasi ditutup sebelum laporan dikirim",
+    "Foto hasil kamera langsung dan hasil crop/rotasi ikut dipulihkan saat aplikasi dibuka lagi",
+    "Foto bisa diputar bebas dengan 2 jari atau slider di menu Atur Foto, tidak hanya per 90°",
+    "Scroll halaman lebih mulus, termasuk saat digeser dari area tombol tab"
   ]
 }

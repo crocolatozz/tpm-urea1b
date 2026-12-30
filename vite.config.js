@@ -94,7 +94,7 @@ export default defineConfig(({ command }) => {
           name: 'Dashboard TPM Urea 1B',
           short_name: 'TPM Urea 1B',
           description:
-            'Monitoring jadwal inspeksi mesin dan kolase foto dokumentasi Before & After TPM Urea 1B (v2.12.2).',
+            'Monitoring jadwal inspeksi mesin dan kolase foto dokumentasi Before & After TPM Urea 1B (v2.13.0).',
           start_url: basePath,
           scope: basePath,
           display: 'standalone',
@@ -122,7 +122,7 @@ export default defineConfig(({ command }) => {
           ],
         },
         workbox: {
-          cacheId: 'tpm-urea1b-v2.12.2',
+          cacheId: 'tpm-urea1b-v2.13.0',
           cleanupOutdatedCaches: true,
           navigateFallback: isBuild ? 'index.html' : null,
           navigateFallbackDenylist: isBuild ? [/version\.json/i] : undefined,
@@ -137,7 +137,7 @@ export default defineConfig(({ command }) => {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'google-fonts-stylesheets-v2.12.2',
+                cacheName: 'google-fonts-stylesheets-v2.13.0',
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
@@ -151,7 +151,7 @@ export default defineConfig(({ command }) => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-webfonts-v2.12.2',
+                cacheName: 'google-fonts-webfonts-v2.13.0',
                 cacheableResponse: {
                   statuses: [0, 200],
                 },

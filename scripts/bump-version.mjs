@@ -7,7 +7,6 @@ const FILES = {
   'public/version.json': 1,
   'src/data/tpmData.ts': 2,
   'vite.config.js': 4,
-  'src/hooks/useAppUpdater.ts': 1,
 };
 
 const next = process.argv[2];
